@@ -4,8 +4,8 @@ const SUPABASE_KEY = 'sb_publishable_o4Ae3XV7Z34F_4W5_5f8vQ_hpRxr4rC';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', version: '', church: '', details: [] };
 
-const DUTIES = ['예배인도', '찬양팀', '준비팀'];
-const DUTY_DESC = { '예배인도': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '준비팀': '환경조성·간식' };
+const DUTIES = ['예배인도', '찬양팀', '준비팀', 'SNS관리'];
+const DUTY_DESC = { '예배인도': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '준비팀': '환경조성·간식', 'SNS관리': '인스타·사진·게시물' };
 const GENDER_TAG = g => g === '남' ? '<span class="tag boy">남</span>' : g === '여' ? '<span class="tag girl">여</span>' : '';
 const ROLE_LABEL = { admin: '관리자', teacher: '교사', preacher: '설교자' };
 const STATUS_LABEL = { present: '출석', late: '출석', absent: '결석' }; // 출석만 기록, 기록 없으면 결석
