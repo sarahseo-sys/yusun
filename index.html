@@ -144,10 +144,16 @@ details.acc>summary::-webkit-details-marker{display:none}
 details.acc>summary::after{content:'▾';margin-left:auto;color:var(--sub);transition:transform .2s}
 details.acc[open]>summary::after{transform:rotate(180deg)}
 details.acc[open]>summary{margin-bottom:8px}
-.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;text-align:center}
+.roles{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;text-align:center}
 .roles>div{min-width:0;word-break:keep-all}
 .act-row{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px}
 .act-row .tag{flex:none}
+.role-cell,.act-cell,.tag-btn{background:none;border:0;font:inherit;color:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:4px 6px}
+.role-cell{text-align:center}.act-cell{text-align:left}
+.role-cell:active,.act-cell:active,.tag-btn:active{background:var(--accent-soft)}
+.undecided{display:inline-block;padding:3px 12px;border:1px dashed var(--accent);border-radius:999px;color:var(--accent);font-size:13px}
+.pick-panel{margin-top:10px;padding:10px;background:var(--accent-soft);border-radius:12px}
+.chips.pick{flex-wrap:wrap;overflow:visible;gap:6px}
 .cal .ev.sm{background:#e8eefb;color:#3a5ea5}
 .cal .cd{min-height:46px;align-items:center}
 .cal .cd .n{padding-left:0}

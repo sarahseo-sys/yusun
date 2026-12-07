@@ -57,47 +57,88 @@ async function viewHome() {
 
 // ---------- 주일 계획 (설교 + 예배 순서 담당) ----------
 // 기도는 선생님, 특송·헌금은 반(그 반 담임·보조가 준비)
-const ROLES = [['prayer_by', '기도'], ['special_class', '특송'], ['offering_class', '헌금']];
+const ROLES = [['prayer_by', '기도'], ['offering_class', '특송·헌금']]; // 특송·헌금은 한 세트: 같은 반이 맡음 (저장할 때 special_class에도 같은 값)
 const isClassKey = k => k.endsWith('_class');
 const classWho = cid => cid ? (myClassIds().includes(cid) ? `<b class="me-duty">${esc(className(cid))}</b>` : esc(className(cid))) : '<span class="sub">미정</span>';
 const dutyMine = s => !!s && (['prayer_by', 'activity_by'].some(k => s[k] === S.me.id) || ['special_class', 'offering_class'].some(k => s[k] && myClassIds().includes(s[k])));
+const sunMap = {}; // 화면에 그려진 주일 정보 (칸을 눌러 수정할 때 현재 값을 찾는 용도)
 function sundayCard(day, s, label, full, after) {
+  sunMap[day] = s || {};
   const can = true; // 예배 정보는 승인된 모든 선생님이 수정
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
+  const btn = h => h.replace('<span class="sub">미정</span>', '<span class="undecided">미정</span>');
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
-  const roles = s ? ROLES.map(([k, l]) => [l, isClassKey(k) ? classWho(s[k]) : who(s[k])]) : [];
-  const act = s && (s.activity || s.activity_by) ? `<div class="act-row"><span class="sub">활동</span><span class="grow">${s.activity ? esc(s.activity) : '<span class="sub">미정</span>'}</span>${s.activity_by ? `<span class="tag">${who(s.activity_by)}</span>` : ''}</div>` : '';
-  return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn})">${s ? '수정' : '입력'}</button>` : ''}</div>
+  const valOf = (k) => isClassKey(k) ? classWho(s?.[k] || (k === 'offering_class' ? s?.special_class : null)) : who(s?.[k]);
+  const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><div class="sub">${l}</div><div>${btn(valOf(k))}</div></button>`).join('');
+  const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
+  return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
       ${full && s.memory_verse ? `<div class="verse">핵심구절 · ${esc(s.memory_verse)}</div>` : ''}
       ${full && s.summary ? `<p style="white-space:pre-wrap;margin:8px 0 0;font-size:14px">${esc(s.summary)}</p>` : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
-    ${roles.length ? `<div class="roles">${roles.map(([l, v]) => `<div><div class="sub">${l}</div><div>${v}</div></div>`).join('')}</div>${act}` : ''}</div>`;
+    <div class="roles">${roles}</div>${act}<div id="rp-${day}"></div></div>`;
 }
-async function openSermon(sun, after = viewHome) {
+// 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
+const PICK_LABEL = { prayer_by: '기도', offering_class: '특송·헌금 (같은 반이 함께)', activity_by: '활동 담당' };
+function editRole(day, key, fn) {
+  const box = document.getElementById('rp-' + day); if (!box) return;
+  if (box.dataset.key === key) { box.innerHTML = ''; box.dataset.key = ''; return; }
+  const s = sunMap[day] || {};
+  const cur = key === 'offering_class' ? (s.offering_class || s.special_class || null) : (s[key] || null);
+  const opts = isClassKey(key) ? S.classes.map(c => [c.id, c.name]) : S.teachers.filter(t => t.approved).map(t => [t.id, t.name + ' T']);
+  box.dataset.key = key;
+  box.innerHTML = `<div class="pick-panel"><div class="sub" style="margin-bottom:6px">${PICK_LABEL[key]} · 하나를 누르면 바로 저장돼요</div><div class="chips pick">`
+    + `<button class="chip ${cur ? '' : 'on'}" data-v="" onclick="setRole('${day}','${key}',this.dataset.v,'${fn}')">미정</button>`
+    + opts.map(([id, nm]) => `<button class="chip ${cur === id ? 'on' : ''}" data-v="${id}" onclick="setRole('${day}','${key}',this.dataset.v,'${fn}')">${esc(nm)}</button>`).join('') + `</div></div>`;
+}
+async function saveSundayFields(day, fields, fn) {
+  const row = Object.assign({ sunday: day, updated_by: S.me.id, updated_at: new Date().toISOString() }, fields);
+  if ('offering_class' in fields) { row.special_class = fields.offering_class; row.special_by = null; row.offering_by = null; }
+  await q(sb.from('sundays').upsert(row), '저장했어요');
+  window[fn]();
+}
+function setRole(day, key, v, fn) { saveSundayFields(day, { [key]: v === '' ? null : (isClassKey(key) ? +v : v) }, fn); }
+function editActivity(day, fn) {
+  const box = document.getElementById('rp-' + day); if (!box) return;
+  if (box.dataset.key === 'activity') { box.innerHTML = ''; box.dataset.key = ''; return; }
+  box.dataset.key = 'activity';
+  box.innerHTML = `<div class="pick-panel"><div class="row"><input id="ra-${day}" class="grow" maxlength="60" placeholder="예: 성탄 카드 만들기" value="${esc((sunMap[day] || {}).activity || '')}"><button class="btn sm" id="ra-ok-${day}">확인</button></div></div>`;
+  const inp = document.getElementById('ra-' + day); inp.focus();
+  const save = () => saveSundayFields(day, { activity: inp.value.trim() || null }, fn);
+  document.getElementById('ra-ok-' + day).onclick = save;
+  inp.onkeydown = e => { if (e.key === 'Enter') save(); };
+}
+async function openSermon(sun, after = viewHome, mode = 'all') {
   const { data: s0 } = await sb.from('sundays').select('*').eq('sunday', sun).maybeSingle();
   const s = s0 || {};
-  const pickClass = k => `<select id="sm-${k}"><option value="">미정</option>${S.classes.map(c => `<option value="${c.id}" ${s[k] === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+  const fnName = after === viewHome ? 'viewHome' : after === viewCal ? 'viewCal' : 'viewTogether';
+  const pickClass = k => `<select id="sm-${k}"><option value="">미정</option>${S.classes.map(c => `<option value="${c.id}" ${(s[k] || (k === 'offering_class' ? s.special_class : null)) === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
   const pick = (k) => `<select id="sm-${k}"><option value="">미정</option>${S.teachers.filter(t => t.approved).map(t => `<option value="${t.id}" ${s[k] === t.id ? 'selected' : ''}>${esc(t.name)} T</option>`).join('')}</select>`;
-  modal(`${fmtDate(sun)} 주일 계획`, `<div class="stack">
+  const dutyPart = mode === 'sermon' ? '<div class="sub">기도·특송·헌금·활동 담당은 화면에서 칸을 눌러 바로 정할 수 있어요.</div>' : `
+    <h3 style="margin:8px 0 0">예배 순서 담당</h3>
+    ${ROLES.map(([k, l]) => `<label class="row"><span style="width:72px" class="sub">${l}</span>${isClassKey(k) ? pickClass(k) : pick(k)}</label>`).join('')}
+    <div class="sub">특송·헌금은 반을 고르면 그 반 담임·보조 선생님께 알림이 가요.</div>
+    <label class="row"><span style="width:72px" class="sub">활동</span><input id="sm-activity" placeholder="예: 성탄 카드 만들기" value="${esc(s.activity)}"></label>
+    <label class="row"><span style="width:72px" class="sub">활동 담당</span>${pick('activity_by')}</label>`;
+  modal(`${fmtDate(sun)} ${mode === 'sermon' ? '설교' : '주일 계획'}`, `<div class="stack">
     <h3 style="margin:4px 0 0">설교</h3>
     <input id="sm-title" placeholder="설교 제목" value="${esc(s.title)}">
     <input id="sm-scr" placeholder="본문 (예: 마가복음 10:13-16)" value="${esc(s.scripture)}">
     <input id="sm-verse" placeholder="핵심구절" value="${esc(s.memory_verse)}">
-    <textarea id="sm-sum" placeholder="설교 요약, 반별 활동에 참고할 내용">${esc(s.summary)}</textarea>
-    <h3 style="margin:8px 0 0">예배 순서 담당</h3>
-    ${ROLES.map(([k, l]) => `<label class="row"><span style="width:56px" class="sub">${l}</span>${isClassKey(k) ? pickClass(k) : pick(k)}</label>`).join('')}
-    <div class="sub">특송·헌금은 반을 고르면 그 반 담임·보조 선생님께 알림이 가요.</div>
-    <label class="row"><span style="width:56px" class="sub">활동</span><input id="sm-activity" placeholder="예: 성탄 카드 만들기" value="${esc(s.activity)}"></label>
-    <label class="row"><span style="width:56px" class="sub">활동 담당</span>${pick('activity_by')}</label>
+    <textarea id="sm-sum" placeholder="설교 요약, 반별 활동에 참고할 내용">${esc(s.summary)}</textarea>${dutyPart}
     <button class="btn" style="width:100%" id="sm-save">저장</button></div>`);
   document.getElementById('sm-save').onclick = async () => {
-    const row = { sunday: sun, title: val('sm-title'), scripture: val('sm-scr'), memory_verse: val('sm-verse'), summary: val('sm-sum'), activity: val('sm-activity') || null, updated_by: S.me.id, updated_at: new Date().toISOString() };
-    ['prayer_by', 'activity_by'].forEach(k => row[k] = val('sm-' + k) || null);
-    ['special_class', 'offering_class'].forEach(k => row[k] = +val('sm-' + k) || null);
-    row.special_by = null; row.offering_by = null;
-    await q(sb.from('sundays').upsert(row), '저장했어요');
-    closeModal(true); after();
+    // 바뀐 칸만 저장해요 (다른 선생님이 그 사이에 바꾼 칸을 덮어쓰지 않도록)
+    const cur = { title: val('sm-title'), scripture: val('sm-scr'), memory_verse: val('sm-verse'), summary: val('sm-sum') };
+    if (mode !== 'sermon') {
+      cur.activity = val('sm-activity'); cur.prayer_by = val('sm-prayer_by'); cur.activity_by = val('sm-activity_by'); cur.offering_class = val('sm-offering_class');
+    }
+    const orig = k => k === 'offering_class' ? (s.offering_class || s.special_class || '') : (s[k] || '');
+    const fields = {};
+    Object.entries(cur).forEach(([k, v]) => { if ((v || '') !== String(orig(k))) fields[k] = k === 'offering_class' ? (+v || null) : (v || null); });
+    if (!Object.keys(fields).length) { closeModal(true); return toast('바뀐 내용이 없어요'); }
+    closeModal(true);
+    await saveSundayFields(sun, fields, fnName);
   };
 }
 async function doneTask(id, done) { await q(sb.from('tasks').update({ done, done_by: done ? S.me.id : null }).eq('id', id), done ? '완료! 아래 완료 목록으로 옮겼어요' : '다시 할 일로 돌렸어요'); }
