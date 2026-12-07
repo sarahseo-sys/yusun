@@ -19,7 +19,7 @@ async function viewAdmin() {
     <div class="card"><h3>교사 역할·반 배정</h3>
       ${S.teachers.filter(t => t.approved).map(t => {
         const cls = S.tclasses.filter(y => y.teacher_id === t.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
-        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span><div class="sub">${esc(cls || '반 없음')}${t.duties.length ? ' · ' + esc(t.duties.join(', ')) : ''}</div></div><span class="sub">›</span></div>`;
+        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span>${cls || t.duties.length ? `<div class="sub">${[cls ? esc(cls) : '', t.duties.length ? esc(t.duties.join(', ')) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub">›</span></div>`;
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
       ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}<button class="link-btn" style="margin-top:8px" onclick="openTalentStats()">🏆 반별 순위·아이별 현황 보기 ›</button></div>

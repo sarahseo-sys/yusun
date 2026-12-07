@@ -44,7 +44,7 @@ async function viewTogether() {
     <div class="card"><h3>👩‍🏫 선생님 ${approved.length}명</h3>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
       return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${titleTag(x)}${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
-        <div class="sub">${esc(cls || '반 없음')}${x.duties.length ? ' · ' + esc(x.duties.join(', ')) : ''}${x.birth_month ? ` · 🎂 ${x.birth_month}/${x.birth_day}` : ''}</div></div></div>`;
+        ${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).length ? `<div class="sub">${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></div>`;
     }).join('')}
       <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div></div>`;
 }
