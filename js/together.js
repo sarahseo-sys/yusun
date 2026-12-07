@@ -40,7 +40,7 @@ function dayItems(d) {
   const su = S.sundays.find(x => x.sunday === d);
   if (su && su.title) out.push({ kind: 'sm', label: su.title });
   S.events.filter(e => e.day <= d && (e.end_day || e.day) >= d).forEach(e => out.push({ kind: 'ev', e, label: e.title }));
-  S.teachers.filter(t => t.approved && t.birth_month === m && t.birth_day === dd).forEach(t => out.push({ kind: 'tb', label: `${t.name} 선생님 생일` }));
+  S.teachers.filter(t => t.approved && t.birth_month === m && t.birth_day === dd).forEach(t => out.push({ kind: 'tb', label: `${t.name} T 생일` }));
   S.children.filter(c => c.birth_month === m && c.birth_day === dd).forEach(c => out.push({ kind: 'kb', label: `${c.name}(${className(c.class_id)}) 생일` }));
   return out;
 }
@@ -55,7 +55,7 @@ function calendarCard() {
     const ds = `${S.calMonth}-${String(d).padStart(2, '0')}`, items = dayItems(ds), dow = (first + d - 1) % 7;
     cells.push(`<button class="cd${ds === today ? ' today' : ''}${ds === S.calDay ? ' sel' : ''}" onclick="S.calDay='${ds}';document.getElementById('cal').outerHTML=calendarCard()">
       <span class="n" style="${dow === 0 ? 'color:var(--warn)' : ''}">${d}</span>
-      ${items.slice(0, 2).map(it => `<span class="ev ${it.kind}">${it.kind === 'ev' ? '' : it.kind === 'sm' ? '📖' : '🎂'}${esc(it.kind === 'ev' ? it.label : it.label.replace(/ 선생님 생일| 생일|\(.*\)/g, ''))}</span>`).join('')}
+      ${items.slice(0, 2).map(it => `<span class="ev ${it.kind}">${it.kind === 'ev' ? '' : it.kind === 'sm' ? '📖' : '🎂'}${esc(it.kind === 'ev' ? it.label : it.label.replace(/ T 생일| 생일|\(.*\)/g, ''))}</span>`).join('')}
       ${items.length > 2 ? `<span class="ev more">+${items.length - 2}</span>` : ''}</button>`);
   }
   const sel = dayItems(S.calDay);
@@ -101,7 +101,7 @@ async function openTask(after = viewCal, id = null) {
     <div class="grid2"><label class="sub">시작 (여러 주 준비일 때)<input id="tk-start" type="date" value="${t?.start || ''}"></label><label class="sub">마감<input id="tk-due" type="date" value="${t ? (t.due || '') : nextSunday()}"></label></div>
     <div class="sub">시작일을 넣으면 그날부터 마감까지 홈 '이번 주 준비'에 D-day와 함께 계속 보여요.</div>
     <select id="tk-who"><option value="">담당: 전체</option><optgroup label="파트">${DUTIES.map(d => `<option value="d:${d}" ${cur === 'd:' + d ? 'selected' : ''}>${d}</option>`).join('')}</optgroup>
-      <optgroup label="선생님">${S.teachers.filter(x => x.approved).map(x => `<option value="t:${x.id}" ${cur === 't:' + x.id ? 'selected' : ''}>${esc(x.name)} 선생님</option>`).join('')}</optgroup></select>
+      <optgroup label="선생님">${S.teachers.filter(x => x.approved).map(x => `<option value="t:${x.id}" ${cur === 't:' + x.id ? 'selected' : ''}>${esc(x.name)} T</option>`).join('')}</optgroup></select>
     <button class="btn" style="width:100%" id="tk-save">${t ? '저장' : '추가'}</button>
     ${canDel ? `<button class="btn warn" style="width:100%" id="tk-del">삭제</button>` : ''}
     ${t && !canDel ? '<div class="sub">삭제는 만든 선생님·담당 선생님·관리자만 할 수 있어요.</div>' : ''}</div>`);

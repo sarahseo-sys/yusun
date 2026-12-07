@@ -42,7 +42,7 @@ async function viewHome() {
     </div>
     ${absent.length ? `<div class="card"><h3>💌 2주 연속 결석</h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow name">${esc(c.name)}</div><span class="tag">${esc(className(c.class_id))}</span></div>`).join('')}</div>` : ''}
     ${bdays.length ? `<div class="card"><h3>🎂 생일 (${month}월·${nextMonth}월)</h3>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월${g.m === month ? ' · 이번 달' : ' · 다음 달'}</div>
-      ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} 선생님 ${t.birth_month}/${t.birth_day}</span>`).join('')}
+      ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${t.birth_month}/${t.birth_day}</span>`).join('')}
       ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</div>` : ''}
   `;
   checkNoticePopup();
@@ -53,7 +53,7 @@ const ROLES = [['prayer_by', '기도'], ['special_by', '특송'], ['offering_by'
 function sundayCard(day, s, label, full, after) {
   const can = isAdmin() || isPreacher();
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
-  const who = id => id ? esc(teacherName(id)) + ' 선생님' : '<span class="sub">미정</span>';
+  const who = id => id ? esc(teacherName(id)) + ' T' : '<span class="sub">미정</span>';
   const roles = s ? [...ROLES.map(([k, l]) => [l, who(s[k])]), ...(s.activity || s.activity_by ? [['예배 후', `${esc(s.activity || '')}${s.activity_by ? ' · ' + who(s.activity_by) : ''}`]] : [])] : [];
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn})">${s ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
@@ -65,7 +65,7 @@ function sundayCard(day, s, label, full, after) {
 async function openSermon(sun, after = viewHome) {
   const { data: s0 } = await sb.from('sundays').select('*').eq('sunday', sun).maybeSingle();
   const s = s0 || {};
-  const pick = (k) => `<select id="sm-${k}"><option value="">미정</option>${S.teachers.filter(t => t.approved).map(t => `<option value="${t.id}" ${s[k] === t.id ? 'selected' : ''}>${esc(t.name)} 선생님</option>`).join('')}</select>`;
+  const pick = (k) => `<select id="sm-${k}"><option value="">미정</option>${S.teachers.filter(t => t.approved).map(t => `<option value="${t.id}" ${s[k] === t.id ? 'selected' : ''}>${esc(t.name)} T</option>`).join('')}</select>`;
   modal(`${fmtDate(sun)} 주일 계획`, `<div class="stack">
     <h3 style="margin:4px 0 0">설교</h3>
     <input id="sm-title" placeholder="설교 제목" value="${esc(s.title)}">
@@ -89,7 +89,7 @@ async function doneTask(id, done) { await q(sb.from('tasks').update({ done, done
 const fresh = list => list.filter(t => !t.done || !t.done_at || Date.now() - new Date(t.done_at) < 7 * 864e5);
 const dday = d => Math.round((parse(d) - parse(ymd(new Date()))) / 864e5);
 function taskWho(t) {
-  if (t.assignee) return `<span class="tag">${esc(teacherName(t.assignee) || '?')} 선생님</span>`;
+  if (t.assignee) return `<span class="tag">${esc(teacherName(t.assignee) || '?')} T</span>`;
   if (t.duty) return `<span class="tag">${esc(t.duty)}</span>`;
   return '<span class="tag gold">전체</span>';
 }
