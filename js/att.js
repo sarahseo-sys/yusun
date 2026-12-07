@@ -144,6 +144,9 @@ async function tsLoad() {
   S.tsDays = [...new Set((at.data || []).map(a => a.sunday))].sort();
   tsRender(from, to);
 }
+// 출석률 분모: 아이가 등록된 날 이후의 주일 + 그 아이가 출석한 주일 (등록 전 주일을 결석으로 세지 않음)
+const joinedYmd = k => k && k.created_at ? new Date(new Date(k.created_at).getTime() + 9 * 36e5).toISOString().slice(0, 10) : '0000-00-00';
+const kidDays = (k, days, attended) => days.filter(d => d >= joinedYmd(k) || attended.has(d));
 function tsRender(from, to) {
   const body = document.getElementById('ts-body'); if (!body) return;
   const [f, t] = from ? [from, to] : tsRange(S.tsPreset);
@@ -153,7 +156,9 @@ function tsRender(from, to) {
   const cnt = k => S.tsAtt.filter(a => a.child_id === k.id).length;
   const sum = list => list.reduce((a, k) => a + pts(k), 0);
   const avg = list => list.length ? (sum(list) / list.length).toFixed(1) : '-';
-  const rate = list => list.length && days.length ? Math.round(list.reduce((a, k) => a + cnt(k), 0) / (list.length * days.length) * 100) + '%' : '-';
+  const attSet = k => new Set(S.tsAtt.filter(a => a.child_id === k.id).map(a => a.sunday));
+  const dayList = k => kidDays(k, days, attSet(k));
+  const rate = list => { const den = list.reduce((a, k) => a + dayList(k).length, 0); return den ? Math.round(list.reduce((a, k) => a + cnt(k), 0) / den * 100) + '%' : '-'; };
   const box = (label, v) => `<div style="text-align:center"><div class="sub">${label}</div><div class="big">${v}</div></div>`;
   const cls = S.classes.find(c => c.id === S.tsClass);
   const ks = all.filter(k => k.class_id === S.tsClass).sort((a, b) => pts(b) - pts(a) || a.name.localeCompare(b.name, 'ko'));
@@ -165,8 +170,8 @@ function tsRender(from, to) {
       <span class="grow name">${c.id === S.tsClass ? '▸ ' : ''}${esc(c.name)} <span class="sub">${cs.length}명 · 출석률 ${rate(cs)}</span></span><span class="sub">총</span> <b>${sum(cs)}</b><span class="sub" style="margin-left:8px">평균</span> <b>${avg(cs)}</b></div>`; }).join('')}</div>
     <div class="card" id="ts-class"><h3>${esc(cls?.name || '')} 아이별 출석·달란트</h3>
       ${ks.length ? ks.map((k, i) => `<div class="list-item" onclick="openTalent('${k.id}')" style="cursor:pointer"><span class="sub" style="width:22px">${i + 1}</span><div class="grow">${esc(k.name)}${GENDER_TAG(k.gender)}
-        <div class="sub">출석 ${cnt(k)}/${days.length}회${days.length ? ` (${Math.round(cnt(k) / days.length * 100)}%)` : ''}</div>
-        ${days.length ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:4px 0">${days.map(d => { const on = S.tsAtt.some(a => a.child_id === k.id && a.sunday === d); return `<span title="${fmtDate(d)} ${on ? '출석' : '결석'}" style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--accent)' : '#e3e3e3'}"></span>`; }).join('')}</div>` : ''}
+        <div class="sub">출석 ${cnt(k)}/${dayList(k).length}회${dayList(k).length ? ` (${Math.round(cnt(k) / dayList(k).length * 100)}%)` : ''}</div>
+        ${dayList(k).length ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:4px 0">${dayList(k).map(d => { const on = S.tsAtt.some(a => a.child_id === k.id && a.sunday === d); return `<span title="${fmtDate(d)} ${on ? '출석' : '결석'}" style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--accent)' : '#e3e3e3'}"></span>`; }).join('')}</div>` : ''}
         <div class="sub">${breakdown(byKid[k.id] || []).map(([n, v]) => `${esc(n)} ${v}`).join(' · ') || '달란트 기록 없음'}</div></div><span class="tag gold" style="font-size:13px">${pts(k)}</span></div>`).join('') : '<div class="empty">이 반에 아이가 없어요</div>'}</div>
     <div class="sub">달란트는 고른 기간에 받은(쓴) 만큼이에요. 동그라미는 주일별 출석(초록)·결석(회색). 이름을 누르면 내역이 열려요.</div>`;
 }
@@ -242,7 +247,7 @@ async function openChild(childId) {
   const sf = safetyOf(childId);
   const recDays = [...new Set((at.data || []).map(a => a.sunday))].sort().reverse(); // 누군가 출석 체크한 주일 = 예배가 있었던 주일
   const mine = new Set((at.data || []).filter(a => a.child_id === childId).map(a => a.sunday));
-  const att = recDays.map(d => ({ sunday: d, present: mine.has(d) }));
+  const att = recDays.filter(d => d >= joinedYmd(c) || mine.has(d)).map(d => ({ sunday: d, present: mine.has(d) }));
   const rate = att.length ? Math.round(att.filter(a => a.present).length / att.length * 100) : null;
   modal(`${esc(c.name)} ${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span>`, `
     <div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap">

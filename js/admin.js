@@ -8,9 +8,10 @@ async function viewAdmin() {
   const signupCode = (codeRow?.value || '').trim();
   const { data: att } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', month + '-01').lte('sunday', lastSunday());
   const stats = S.classes.map(c => {
-    const ids = new Set(S.children.filter(k => k.class_id === c.id).map(k => k.id));
-    const days = new Set((att || []).filter(a => a.status === 'present').map(a => a.sunday)).size;
-    const ok = (att || []).filter(a => ids.has(a.child_id) && a.status === 'present').length, total = ids.size * days;
+    const kids = S.children.filter(k => k.class_id === c.id), ids = new Set(kids.map(k => k.id));
+    const days = [...new Set((att || []).filter(a => a.status === 'present').map(a => a.sunday))];
+    const ok = (att || []).filter(a => ids.has(a.child_id) && a.status === 'present').length;
+    const total = kids.reduce((n, k) => n + kidDays(k, days, new Set((att || []).filter(a => a.child_id === k.id && a.status === 'present').map(a => a.sunday))).length, 0);
     return { c, ok, total, rate: total ? Math.round(ok / total * 100) : null };
   });
   view().innerHTML = topbar('관리') + `
