@@ -96,12 +96,19 @@ renderAuth = function (mode) {
   const card = document.querySelector('.auth .card');
   card?.insertAdjacentHTML('afterend', `<button class="link-btn" style="text-align:center" onclick="${INST.inapp ? (INST.kakao || INST.android ? 'openExternal()' : 'showInstallGuide()') : 'installNow()'}">📲 홈 화면에 앱으로 설치하기</button>`);
 };
+// 화면이 예전 모습으로 보일 때: 이 앱이 저장한 임시 파일을 비우고 새로 받아서 열기 (로그인·알림 설정은 그대로)
+async function refreshApp() {
+  try { if ('caches' in window) await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (e) {}
+  try { sessionStorage.clear(); } catch (e) {}
+  location.replace(location.pathname + '?fresh=' + Date.now());
+}
 const myInstBase = openMy;
 openMy = function () {
   myInstBase();
-  if (isInstalled()) return;
   const m = document.querySelector('#modal .card');
-  m?.insertAdjacentHTML('beforebegin', `<button class="btn ghost" style="width:100%;margin-bottom:12px" onclick="installNow()">📲 홈 화면에 앱으로 설치하기</button>`);
+  const btns = (isInstalled() ? '' : `<button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="installNow()">📲 홈 화면에 앱으로 설치하기</button>`)
+    + `<button class="btn ghost" style="width:100%;margin-bottom:12px" onclick="refreshApp()">🔄 최신 화면으로 새로고침 (캐시 비우기)</button>`;
+  m?.insertAdjacentHTML('beforebegin', btns);
 };
 document.addEventListener('DOMContentLoaded', paintInappBar);
 if (document.readyState !== 'loading') paintInappBar();
