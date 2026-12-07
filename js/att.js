@@ -23,7 +23,7 @@ async function viewAtt() {
           <button class="status ${st === 'present' ? 'present' : 'todo'}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
   };
-  const listHtml = !shown.length ? `<div class="empty">${kids.length ? (flt === 'present' ? '출석한 아이가 없어요' : '결석한 아이가 없어요') : `아직 이 반에 등록된 아이가 없어요${editable ? ' · 위의 + 아이 버튼으로 추가해 주세요' : ''}`}</div>`
+  const listHtml = !shown.length ? `<div class="empty">${kids.length ? (flt === 'present' ? '출석한 아이가 없어요' : '결석한 아이가 없어요') : `아직 이 반에 등록된 아이가 없어요${editable ? '. 오른쪽 위의 \'+ 아이\'를 눌러 추가해 주세요' : ''}`}</div>`
     : isAll ? S.classes.map(c => { const g = shown.filter(k => k.class_id === c.id); return g.length ? `<div class="sub" style="font-weight:600;margin:10px 0 2px">${esc(c.name)} · ${g.length}명</div>${g.map(kidRow).join('')}` : ''; }).join('')
     : shown.map(kidRow).join('');
   const canAdd = isAdmin() || myClassIds().length;
@@ -35,7 +35,7 @@ async function viewAtt() {
     </div>
     <input id="att-q" placeholder="🔍 아이 이름 검색 (모든 반)" value="${esc(S.attQuery)}" style="margin-bottom:10px" oninput="S.attQuery=this.value;showKidSearch()">
     <div id="kid-search"></div>
-    <div class="chips"><button class="chip ${isAll ? 'on' : ''}" onclick="S.attClass='all';viewAtt()">전체</button>${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
+    <div class="chips fit"><button class="chip ${isAll ? 'on' : ''}" onclick="S.attClass='all';viewAtt()">전체</button>${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
     <div class="card">
       <div class="row between" style="margin-bottom:4px"><h3 style="margin:0">${isAll ? '전체' : esc(className(cid))} · ${cnt}/${kids.length}명</h3>
         ${editable && kids.length ? `<button class="btn ghost sm" onclick="allPresent()">모두 출석</button>` : ''}</div>

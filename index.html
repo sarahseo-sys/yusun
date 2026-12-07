@@ -55,6 +55,8 @@ body{word-break:keep-all;overflow-wrap:break-word}
 .between{justify-content:space-between}
 .grow{flex:1;min-width:0}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.chips.fit{flex-wrap:wrap;overflow-x:visible;gap:6px 4px}
+.chips.fit .chip{flex:1 1 auto;padding:7px 4px;text-align:center;white-space:nowrap}
 .chip{flex:none;padding:7px 12px;border-radius:20px;background:#fff;border:1px solid var(--line);font-size:14px}
 .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:20px;background:var(--accent-soft);color:var(--accent);margin-left:4px}
