@@ -61,13 +61,14 @@ function sundayCard(day, s, label, full, after) {
   const can = isAdmin() || isPreacher();
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
   const who = id => id ? esc(teacherName(id)) + ' T' : '<span class="sub">미정</span>';
-  const roles = s ? [...ROLES.map(([k, l]) => [l, who(s[k])]), ...(s.activity || s.activity_by ? [['예배 후', `${esc(s.activity || '')}${s.activity_by ? ' · ' + who(s.activity_by) : ''}`]] : [])] : [];
+  const roles = s ? ROLES.map(([k, l]) => [l, who(s[k])]) : [];
+  const act = s && (s.activity || s.activity_by) ? `<div class="act-row"><span class="sub">활동</span><span class="grow">${s.activity ? esc(s.activity) : '<span class="sub">미정</span>'}</span>${s.activity_by ? `<span class="tag">${who(s.activity_by)}</span>` : ''}</div>` : '';
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn})">${s ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
       ${full && s.memory_verse ? `<div class="verse">핵심구절 · ${esc(s.memory_verse)}</div>` : ''}
       ${full && s.summary ? `<p style="white-space:pre-wrap;margin:8px 0 0;font-size:14px">${esc(s.summary)}</p>` : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
-    ${roles.length ? `<div class="roles">${roles.map(([l, v]) => `<div><span class="sub">${l}</span> ${v}</div>`).join('')}</div>` : ''}</div>`;
+    ${roles.length ? `<div class="roles">${roles.map(([l, v]) => `<div><div class="sub">${l}</div><div>${v}</div></div>`).join('')}</div>${act}` : ''}</div>`;
 }
 async function openSermon(sun, after = viewHome) {
   const { data: s0 } = await sb.from('sundays').select('*').eq('sunday', sun).maybeSingle();
@@ -81,7 +82,7 @@ async function openSermon(sun, after = viewHome) {
     <textarea id="sm-sum" placeholder="설교 요약, 반별 활동에 참고할 내용">${esc(s.summary)}</textarea>
     <h3 style="margin:8px 0 0">예배 순서 담당</h3>
     ${ROLES.map(([k, l]) => `<label class="row"><span style="width:56px" class="sub">${l}</span>${pick(k)}</label>`).join('')}
-    <label class="row"><span style="width:56px" class="sub">예배 후</span><input id="sm-activity" placeholder="활동 (예: 성탄 카드 만들기)" value="${esc(s.activity)}"></label>
+    <label class="row"><span style="width:56px" class="sub">활동</span><input id="sm-activity" placeholder="예: 성탄 카드 만들기" value="${esc(s.activity)}"></label>
     <label class="row"><span style="width:56px" class="sub">활동 담당</span>${pick('activity_by')}</label>
     <button class="btn" style="width:100%" id="sm-save">저장</button></div>`);
   document.getElementById('sm-save').onclick = async () => {
