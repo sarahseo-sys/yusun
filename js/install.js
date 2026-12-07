@@ -57,7 +57,7 @@ function showInstallGuide() {
   el.id = 'inst-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
   el.innerHTML = `<div class="modal"><div class="head"><h2>📲 앱으로 설치하기</h2><button class="x" id="inst-x" aria-label="닫기">×</button></div>
     <div class="card"><ol class="inst-steps">${guideSteps().map(s => `<li>${s}</li>`).join('')}</ol>
-      <div class="sub" style="margin-top:8px">설치하면 홈 화면의 <b>유치부</b> 아이콘으로 바로 열리고, 담당 주에 알림도 받을 수 있어요.${INST.ios ? ' 아이폰은 사파리로 설치해야 알림이 와요.' : ''}</div></div>
+      <div class="sub" style="margin-top:8px">${INST.samsung ? '<b>삼성 인터넷으로 설치한 앱은 알림이 안 올 수 있어요.</b> 알림이 필요하면 설치하지 말고 이 브라우저에서 바로 쓰거나, 크롬에서 설치해 주세요.' : '설치하면 홈 화면의 <b>유치부</b> 아이콘으로 바로 열리고, 담당 주에 알림도 받을 수 있어요.' + (INST.ios ? ' 아이폰은 사파리로 설치해야 알림이 와요.' : '')}</div></div>
     <button class="btn ghost" style="width:100%" id="inst-copy">주소 복사하기</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
@@ -82,8 +82,8 @@ function paintInstallCard() {
   let hide = 0; try { hide = +localStorage.getItem('kt-inst-hide') || 0; } catch (e) {}
   if (Date.now() < hide) return;
   const v = view(), head = v?.querySelector('header.top'); if (!head || document.getElementById('inst-card')) return;
-  head.insertAdjacentHTML('afterend', `<div class="card inst-card" id="inst-card"><div class="row"><img src="/icon-192.png" alt=""><div class="grow"><b>홈 화면에 앱으로 설치하세요</b><div class="sub">한 번에 열리고, 담당 주에 알림도 받아요</div></div></div>
-    <div class="row" style="margin-top:10px"><button class="btn sm grow" id="inst-go">${INST.inapp ? '브라우저로 열기' : INST.prompt ? '지금 설치' : '설치 방법 보기'}</button><button class="btn ghost sm" id="inst-later">다음에</button></div></div>`);
+  head.insertAdjacentHTML('afterend', `<div class="card inst-card" id="inst-card"><div class="row"><img src="/icon-192.png" alt=""><div class="grow">${INST.samsung ? '<b>알림은 설치 없이 쓰는 게 안정적이에요</b><div class="sub">삼성 인터넷으로 앱을 설치하면 알림이 안 올 수 있어요. 이 브라우저에서 알림을 켜거나, 크롬에서 설치해 주세요</div>' : '<b>홈 화면에 앱으로 설치하세요</b><div class="sub">한 번에 열리고, 담당 주에 알림도 받아요</div>'}</div></div>
+    <div class="row" style="margin-top:10px"><button class="btn sm grow" id="inst-go">${INST.inapp ? '브라우저로 열기' : INST.samsung ? '그래도 설치하기' : INST.prompt ? '지금 설치' : '설치 방법 보기'}</button><button class="btn ghost sm" id="inst-later">다음에</button></div></div>`);
   document.getElementById('inst-go').onclick = INST.inapp ? (INST.kakao || INST.android ? openExternal : showInstallGuide) : installNow;
   document.getElementById('inst-later').onclick = () => { try { localStorage.setItem('kt-inst-hide', Date.now() + 14 * 864e5); } catch (e) {} document.getElementById('inst-card')?.remove(); };
 }
