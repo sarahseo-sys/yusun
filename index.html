@@ -23,7 +23,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>좋은교회 유치부 교사방</title>
 <style>
-:root{--bg:#f7f5f1;--card:#fff;--ink:#2a2a2a;--sub:#8a847d;--line:#ebe6df;--accent:#3f7d6b;--accent-soft:#e6f1ed;--warn:#c8553d;--warn-soft:#fbeae5;--gold:#c99a2e;--gold-soft:#fbf3df}
+:root{--bg:#f7f5f1;--card:#fff;--ink:#2a2a2a;--sub:#6f6962;--line:#ebe6df;--accent:#3f7d6b;--accent-soft:#e6f1ed;--warn:#c8553d;--warn-soft:#fbeae5;--gold:#c99a2e;--gold-soft:#fbf3df}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:15px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -56,18 +56,22 @@ header.top h1{font-size:19px;margin:0}
 .list-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .list-item:last-child{border-bottom:0}
 .name{font-weight:600}
-.status{min-width:64px;padding:9px 0;border-radius:10px;font-weight:600;font-size:14px;background:#f0ede8;color:var(--sub)}
+.status{min-width:76px;padding:9px 0;border-radius:10px;font-weight:600;font-size:14px;background:#f0ede8;color:var(--sub)}
+.status.todo{background:#fff;color:var(--accent);border:1.5px dashed var(--accent)}
+.status.todo:disabled{border-color:var(--line);color:var(--sub)}
 .status.present{background:var(--accent);color:#fff}
 .status.late{background:var(--gold);color:#fff}
 .status.absent{background:var(--warn);color:#fff}
-.talent-btn{min-width:48px;padding:8px 6px;border-radius:10px;background:var(--gold-soft);color:var(--gold);font-weight:700;font-size:13px}
+.talent-btn{min-width:44px;padding:6px 6px;border-radius:8px;background:none;border:1px solid #ecd9a8;color:#a37b1c;font-weight:600;font-size:12px}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs .in{display:flex;max-width:560px;width:100%}
 nav.tabs button{flex:1;padding:10px 0 8px;font-size:12px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
-nav.tabs button .ic{font-size:20px;position:relative}
-.bdg{position:absolute;top:-4px;right:-12px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e5484d;color:#fff;font-style:normal;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+nav.tabs button .ic{position:relative;display:flex;align-items:center;justify-content:center;width:52px;height:30px;border-radius:15px;transition:background .15s}
+nav.tabs button.on .ic{background:var(--accent-soft)}
+.bdg{position:absolute;top:-4px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e5484d;color:#fff;font-style:normal;font-size:10px;font-weight:700;line-height:16px;text-align:center}
 .pend-banner{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid #f3c2c4;background:#fff5f5;color:#b42327;font-size:15px}
 .pend-banner b{font-weight:800}
+.pend-banner .pb-go{font-size:13px;font-weight:600;white-space:nowrap}
 .pray-card{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid #cfe6df;background:#f1faf7;font-size:15px}
 .pray-card b{font-weight:800;white-space:nowrap;color:var(--accent)}
 nav.tabs button.on{color:var(--accent);font-weight:700}
@@ -95,7 +99,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 .verse{background:var(--accent-soft);border-radius:10px;padding:10px;font-size:14px}
 .big{font-size:22px;font-weight:700}
 .muted-line{text-decoration:line-through;color:var(--sub)}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:50;width:max-content;max-width:88vw;text-align:center}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);box-shadow:0 4px 14px rgba(0,0,0,.18);transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:50;width:max-content;max-width:88vw;text-align:center}
 .lockup{display:flex;align-items:center;justify-content:center;gap:16px;margin:0 auto 14px}
 .lockup img{width:96px;height:96px;border-radius:24px}
 .lockup .l1{font-size:16px;color:var(--sub);font-weight:600;letter-spacing:1px}
@@ -132,7 +136,15 @@ details.acc[open]>summary{margin-bottom:8px}
 .act-row{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px}
 .act-row .tag{flex:none}
 .cal .ev.sm{background:#e8eefb;color:#3a5ea5}
-.kid-link.no-bday,.no-bday{color:#2f6fd0;border-bottom-color:#2f6fd0}
+.cal .cd{min-height:46px;align-items:center}
+.cal .cd .n{padding-left:0}
+.dots{display:flex;gap:3px;justify-content:center;margin-top:4px}
+.dt{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.dt.k-sm{background:#3a5ea5}.dt.k-kb,.dt.k-tb{background:var(--gold)}
+.dt-more{font-style:normal;font-size:9px;line-height:6px;color:var(--sub)}
+.cal-legend{display:flex;gap:12px;font-size:12px;color:var(--sub);margin-top:8px}
+.cal-legend span{display:flex;align-items:center;gap:4px}
+.nobday{color:#a37b1c}
 small.del{color:var(--sub);font-size:12px;margin-left:6px}
 </style>
 </head>

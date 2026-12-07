@@ -36,8 +36,8 @@ async function viewHome() {
   const bdays = [bdayGroup(month), bdayGroup(nextMonth)].filter(g => g.kids.length || g.ts.length);
 
   const pc = pendingCount();
-  const pendingBanner = pc ? `<button class="card pend-banner" onclick="S.tab='admin';render()">🔔 가입 승인 대기 <b>${pc}명</b><span class="sub">눌러서 승인하기 ›</span></button>` : '';
-  view().innerHTML = topbar(`${isSun ? '이번 주일' : '다음 주일'} · ${fmtDate(next)}`) + `
+  const pendingBanner = pc ? `<button class="card pend-banner" onclick="S.tab='admin';render()"><span>🔔 가입 승인 대기 <b>${pc}명</b></span><span class="pb-go">승인하기 ›</span></button>` : '';
+  view().innerHTML = topbar('홈') + `
     ${pendingBanner}
     ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
     ${sundayCard(next, plan(next), '다음 주일', isSun ? false : true, viewHome)}

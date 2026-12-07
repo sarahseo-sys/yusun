@@ -11,7 +11,8 @@ viewHome = async function () {
   prayerRows = await fetchPrayers();
   const n = prayerRows.filter(p => !p.answered && childById(p.child_id)).length;
   const anchor = [...view().querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent.includes('🧺'));
-  if (!anchor || document.getElementById('pray-card')) return;
+  // 응답 기다리는 기도제목이 없으면 카드를 띄우지 않음 (교사 탭 바로가기에서 언제든 볼 수 있음)
+  if (!n || !anchor || document.getElementById('pray-card')) return;
   const el = document.createElement('button');
   el.className = 'card pray-card'; el.id = 'pray-card';
   el.innerHTML = `<div class="grow"><div class="name">🙏 반별 기도제목</div><div class="sub">응답 기다리는 기도제목 · 눌러서 모아보기</div></div><b>${n}건 ›</b>`;

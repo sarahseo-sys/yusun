@@ -160,10 +160,19 @@ function renderPending() {
     <div class="row"><button class="btn ghost" onclick="boot()">새로고침</button><button class="btn warn" onclick="logout()">로그아웃</button></div></div></div>`;
 }
 
+// 하단 탭 아이콘: 한 가지 선 스타일 (선택되면 초록 배경 위에 표시)
+const svgIc = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TAB_IC = {
+  home: svgIc('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
+  att: svgIc('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12.5 3 3 5-6"/>'),
+  cal: svgIc('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  together: svgIc('<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.8c2.4.2 4 1.8 4.5 4.7"/>'),
+  admin: svgIc('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+};
 // ---------- 공통 렌더 ----------
 function render() {
-  const tabs = [['home','🏠','홈'],['att','✅','출석'],['cal','🗓️','일정'],['together','👩‍🏫','교사']];
-  if (isAdmin()) tabs.push(['admin','⚙️','관리']);
+  const tabs = [['home', TAB_IC.home, '홈'], ['att', TAB_IC.att, '출석'], ['cal', TAB_IC.cal, '일정'], ['together', TAB_IC.together, '교사']];
+  if (isAdmin()) tabs.push(['admin', TAB_IC.admin, '관리']);
   $app.innerHTML = `<main id="view"></main>
     <nav class="tabs"><div class="in">${tabs.map(([k, ic, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}"><span class="ic">${ic}</span>${l}</button>`).join('')}</div></nav>`;
   $app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if (S.tab === 'att' && myClassIds().length) S.attClass = myClassIds()[0]; render(); });

@@ -1,4 +1,4 @@
-// 알림 받기 설정: 모든 교사는 주일 아침 안내, 관리자는 가입 신청 알림도 (교사 탭·관리 탭 카드)
+// 알림 받기 설정: 그 주 담당 교사에게 주일 안내, 관리자는 가입 신청 알림도 (교사 탭 카드)
 const PUSH_FN = SUPABASE_URL + '/functions/v1/notify-signup';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -9,7 +9,7 @@ async function mySub() {
   return reg.pushManager.getSubscription();
 }
 async function renderPushCard() {
-  const v = view(); if (!v || !['admin', 'together'].includes(S.tab)) return;
+  const v = view(); if (!v || S.tab !== 'together') return;
   document.getElementById('push-card')?.remove();
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -88,5 +88,3 @@ async function pushTest() {
 }
 const togetherBase = viewTogether;
 viewTogether = async function () { await togetherBase(); renderPushCard(); };
-const adminBase = viewAdmin;
-viewAdmin = async function () { await adminBase(); renderPushCard(); };

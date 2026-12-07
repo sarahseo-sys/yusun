@@ -22,10 +22,9 @@ async function viewAdmin() {
         return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span><span class="tag">${ROLE_LABEL[t.role]}</span><div class="sub">${esc(cls || '반 없음')}${t.duties.length ? ' · ' + esc(t.duties.join(', ')) : ''}</div></div><span class="sub">›</span></div>`;
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
-      ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}</div>
-    <div class="card row between"><div><h3 style="margin:0">🏆 달란트·출석 현황</h3><div class="sub">반별 순위, 아이별 출석·달란트를 기간별로 봐요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openTalentStats()">열기</button></div>
+      ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}<button class="link-btn" style="margin-top:8px" onclick="openTalentStats()">🏆 반별 순위·아이별 현황 보기 ›</button></div>
     <div class="card row between"><div><h3 style="margin:0">반 편성·진급</h3><div class="sub">새해에 한 반씩 올리거나 아이 반을 옮겨요</div></div><button class="btn ghost sm" onclick="openPromote()">열기</button></div>
-    <div class="card row between"><div><h3 style="margin:0">달란트 항목</h3><div class="sub">출석 탭에서 아이 옆 '+달란트' 버튼을 눌러도 항목을 추가·삭제할 수 있어요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openItemManager()">항목 관리</button></div>
+    <div class="card row between"><div><h3 style="margin:0">달란트 항목</h3><div class="sub">선생님들도 '+달란트' 창에서 항목을 만들 수 있어요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openItemManager()">항목 관리</button></div>
     <div class="card"><h3>백업</h3><div class="sub" style="margin-bottom:8px">무료 플랜은 자동 백업이 없어요. 한 달에 한 번 내려받아 두세요.</div>
       <button class="btn" style="width:100%" onclick="backup()">전체 데이터 엑셀로 내려받기</button></div>`;
   loadNoticeAdmin();

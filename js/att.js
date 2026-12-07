@@ -18,22 +18,21 @@ async function viewAtt() {
     const a = by(k.id); const st = a?.status; const ed = canEditClass(k.class_id);
     const warn = safetyOf(k.id).length;
     return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link${k.birth_month ? '' : ' no-bday'}">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}</div></div>
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
           <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
-          <button class="status ${st === 'present' ? 'present' : ''}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석'}</button>
+          <button class="status ${st === 'present' ? 'present' : 'todo'}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
   };
   const listHtml = !shown.length ? `<div class="empty">${kids.length ? (flt === 'present' ? '출석한 아이가 없어요' : '결석한 아이가 없어요') : `아직 이 반에 등록된 아이가 없어요${editable ? ' · 위의 + 아이 버튼으로 추가해 주세요' : ''}`}</div>`
     : isAll ? S.classes.map(c => { const g = shown.filter(k => k.class_id === c.id); return g.length ? `<div class="sub" style="font-weight:600;margin:10px 0 2px">${esc(c.name)} · ${g.length}명</div>${g.map(kidRow).join('')}` : ''; }).join('')
     : shown.map(kidRow).join('');
   const canAdd = isAdmin() || myClassIds().length;
-  view().innerHTML = topbar('출석', canAdd ? '<button class="btn sm" onclick="openChildForm()">+ 아이</button>' : '') + `
+  view().innerHTML = topbar('출석', canAdd ? '<button class="btn ghost sm" onclick="openChildForm()">+ 아이</button>' : '') + `
     <div class="card row between">
       <button class="btn ghost sm" onclick="S.attDate=addDays(S.attDate,-7);viewAtt()">◀</button>
       <div style="text-align:center"><div class="name">${fmtDate(date)} 주일</div><div class="sub">${date === lastSunday() ? '이번 주' : ''}</div></div>
       <button class="btn ghost sm" ${date >= lastSunday() ? 'disabled' : ''} onclick="S.attDate=addDays(S.attDate,7);viewAtt()">▶</button>
     </div>
-    <button class="btn ghost" style="width:100%;margin-bottom:10px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 (반별 순위·개인별)</button>
     <input id="att-q" placeholder="🔍 아이 이름 검색 (모든 반)" value="${esc(S.attQuery)}" style="margin-bottom:10px" oninput="S.attQuery=this.value;showKidSearch()">
     <div id="kid-search"></div>
     <div class="chips"><button class="chip ${isAll ? 'on' : ''}" onclick="S.attClass='all';viewAtt()">전체</button>${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
@@ -43,8 +42,9 @@ async function viewAtt() {
       <div class="chips" style="margin:6px 0">${[['all', `전체 ${kids.length}`], ['present', `출석 ${cnt}`], ['absent', `결석 ${kids.length - cnt}`]].map(([v, l]) => `<button class="chip ${flt === v ? 'on' : ''}" data-flt="${v}" onclick="S.attFilter='${v}';viewAtt()">${l}</button>`).join('')}</div>
       ${!editable && !isAll ? '<div class="sub">보기 전용이에요 (담당 반만 체크할 수 있어요)</div>' : ''}${isAll ? '<div class="sub">내 반 아이만 체크할 수 있어요</div>' : ''}
       ${listHtml}
+      <button class="link-btn" style="margin-top:6px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 ›</button>
     </div>
-    <div class="sub">출석 버튼을 누르면 출석 체크되고 5달란트가 쌓여요. 다시 누르면 해제되고 달란트도 빠져요. 체크하지 않은 아이는 결석이에요. 이름을 누르면 아이 정보가 열려요. <span class="no-bday" style="font-weight:600">파란 이름</span>은 생일이 아직 없는 아이예요.</div>`;
+    <div class="sub">'출석 체크'를 누르면 +5달란트, 다시 누르면 취소돼요. 체크하지 않은 아이는 결석으로 계산돼요.</div>`;
   showKidSearch();
 }
 // 이름 검색: 모든 반에서 찾고, 누르면 아이 정보가 열림
@@ -53,7 +53,7 @@ function showKidSearch() {
   const qy = S.attQuery.trim();
   if (!qy) { box.innerHTML = ''; return; }
   const found = S.children.filter(c => c.name.includes(qy));
-  box.innerHTML = `<div class="card">${found.length ? found.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow"><span class="name kid-link${c.birth_month ? '' : ' no-bday'}">${esc(c.name)} ›</span>${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span></div><span class="tag gold">${S.totals[c.id] || 0}</span></div>`).join('') : '<div class="empty">찾는 아이가 없어요</div>'}</div>`;
+  box.innerHTML = `<div class="card">${found.length ? found.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow"><span class="name kid-link">${esc(c.name)} ›</span>${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span></div><span class="tag gold">${S.totals[c.id] || 0}</span></div>`).join('') : '<div class="empty">찾는 아이가 없어요</div>'}</div>`;
 }
 // 출석 버튼: 누르면 출석(+5달란트), 다시 누르면 해제(달란트 빠짐). 출석이 아니면 결석.
 async function tapStatus(childId) {
@@ -82,8 +82,7 @@ async function openTalent(childId) {
       <div class="grid2">${S.items.filter(i => i.active).map(i => `<label class="check-item"><input type="checkbox" class="tl-item" value="${i.id}" style="width:18px;height:18px">${esc(i.name)} <span class="sub">+${i.points}</span></label>`).join('')}</div>
       <div class="row" style="margin-top:10px"><input id="tl-memo" placeholder="메모 (선택)" class="grow"></div>
       <button class="btn" style="width:100%;margin-top:10px;background:var(--gold)" onclick="giveTalent('${childId}')">체크한 항목 지급</button>
-      <div class="row" style="margin-top:10px"><input id="tl-newitem" placeholder="새 항목 만들기 (예: 전도)" class="grow"><button class="btn ghost sm" onclick="addItem('tl-newitem','${childId}')">항목 추가</button></div>
-      <button class="sub" style="text-decoration:underline;padding:8px 0 0" onclick="openItemManager('${childId}')">항목 관리 (만든 항목 지우기)</button>
+      <button class="link-btn" style="margin-top:6px;font-weight:500;font-size:13px" onclick="openItemManager('${childId}')">＋ 항목 만들기·관리 ›</button>
     </div>
     <div class="card"><h3>사용 (달란트 잔치·시장)</h3>
       <div class="row"><input id="tl-spend" type="number" min="1" placeholder="사용한 달란트" class="grow"><button class="btn warn" onclick="spendTalent('${childId}')">차감</button></div>
