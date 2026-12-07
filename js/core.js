@@ -4,9 +4,9 @@ const SUPABASE_KEY = 'sb_publishable_o4Ae3XV7Z34F_4W5_5f8vQ_hpRxr4rC';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', version: '', church: '', details: [] };
 
-const DUTIES = ['예배팀', '찬양팀', '섬김팀'];
+const DUTIES = ['예배팀', '찬양팀', '섬김팀', '행사지원팀'];
 const SIGNUP_CLASSES = [[1, '사랑반'], [2, '4세반'], [3, '5세반'], [4, '6세반'], [5, '7세반']]; // 로그인 전에는 반 목록을 못 읽어서 고정 (서버가 id를 다시 검사)
-const DUTY_DESC = { '예배팀': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진' };
+const DUTY_DESC = { '예배팀': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진', '행사지원팀': '행사 준비·선물 등 물품 구매' };
 const GENDER_TAG = g => g === '남' ? '<span class="tag boy">남</span>' : g === '여' ? '<span class="tag girl">여</span>' : '';
 const ROLE_LABEL = { admin: '관리자', teacher: '교사', preacher: '설교자' };
 const STATUS_LABEL = { present: '출석', late: '출석', absent: '결석' }; // 출석만 기록, 기록 없으면 결석
@@ -110,7 +110,7 @@ function renderAuth(mode = 'login') {
       <div id="a-extra" class="stack" style="display:none">
         <div class="sub">코드가 맞으면 바로 시작해요. 맡은 반과 사역을 골라주세요.</div>
         <div><b>담당 반</b>${SIGNUP_CLASSES.map(([id, nm]) => `<div class="row" style="padding:4px 0"><label class="row grow"><input type="checkbox" class="a-cls" value="${id}" style="width:20px;height:20px">${nm}</label><select class="a-pos" data-id="${id}" style="width:90px" disabled><option>담임</option><option>보조</option></select></div>`).join('')}</div>
-        <div><b>사역</b>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="a-duty" value="${d}" style="width:20px;height:20px">${d}</label>`).join('')}</div>
+        <div><b>사역</b>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="a-duty" value="${d}" style="width:20px;height:20px"><span>${d} <span class="sub">${DUTY_DESC[d] || ''}</span></span></label>`).join('')}</div>
       </div>
       <div class="sub" id="a-nocode">코드 없이 가입하면 관리자가 승인한 뒤 쓸 수 있어요.</div>` : ''}
       <button class="btn" style="width:100%" id="a-go">${mode === 'signup' ? '가입하기' : '로그인'}</button>
