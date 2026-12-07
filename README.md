@@ -9,3 +9,5 @@
 - 환경 변수(Vercel): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
 
 비밀 키(secret, service_role)는 이 저장소에 절대 넣지 않습니다.
+
+자동 배포 연결 확인용 줄 (2026-12-07)
