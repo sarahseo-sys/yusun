@@ -2,7 +2,8 @@
 async function viewHome() {
   const sun = nextSunday();
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
-  const next = addDays(sun, 7);
+  const isSun = sun === ymd(new Date());          // 오늘이 주일일 때만 '이번 주일'을 보여줌
+  const next = isSun ? addDays(sun, 7) : sun;      // 월~토에는 다가오는 주일이 '다음 주일'
   const [sermon, tasks, recentAtt] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [sun, next]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
@@ -32,10 +33,10 @@ async function viewHome() {
 
   const pc = pendingCount();
   const pendingBanner = pc ? `<button class="card pend-banner" onclick="S.tab='admin';render()">🔔 가입 승인 대기 <b>${pc}명</b><span class="sub">눌러서 승인하기 ›</span></button>` : '';
-  view().innerHTML = topbar(`이번 주일 · ${fmtDate(sun)}`) + `
+  view().innerHTML = topbar(`${isSun ? '이번 주일' : '다음 주일'} · ${fmtDate(next)}`) + `
     ${pendingBanner}
-    ${sundayCard(sun, plan(sun), sun === ymd(new Date()) ? '오늘 주일' : '이번 주일', true, viewHome)}
-    ${sundayCard(next, plan(next), '다음 주일', false, viewHome)}
+    ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
+    ${sundayCard(next, plan(next), '다음 주일', isSun ? false : true, viewHome)}
     <div class="card"><div class="row between"><h3>🧺 이번 주 준비</h3><button class="btn ghost sm" onclick="openTask(viewHome)">+ 추가</button></div>
       ${tasksShown.length ? tasksShown.map(t => taskRow(t, viewHome)).join('') : '<div class="empty">남은 준비가 없어요</div>'}
       ${tasksDone.length ? `<div class="sub" style="margin:12px 0 0;font-weight:600">✔ 완료 (1주일 뒤 자동 삭제)</div>${tasksDone.map(t => taskRow(t, viewHome)).join('')}` : ''}
