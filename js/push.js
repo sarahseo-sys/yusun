@@ -14,7 +14,7 @@ async function renderPushCard() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const pref = await loadPref();
-  const when = `${DOW[pref.dow]}요일 ${pref.time}`;
+  const when = `${pref.dows.map(d => DOW[d]).join('·')}요일 ${pref.time}`;
   let body;
   if (!pushSupported()) {
     body = ios && !standalone
@@ -25,9 +25,10 @@ async function renderPushCard() {
   } else {
     const sub = await mySub();
     const [h, m] = pref.time.split(':');
-    const setter = `<div class="sub" style="margin:10px 0 4px">받을 요일과 시간 <span class="sub">(기본: 일요일 07:30)</span></div>
-      <div class="row" style="gap:6px"><select id="np-dow" class="grow">${DOW.map((d, i) => `<option value="${i}" ${i === pref.dow ? 'selected' : ''}>${d}요일</option>`).join('')}</select>
-        <select id="np-h" class="grow">${Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(x => `<option ${x === h ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span>
+    const setter = `<div class="sub" style="margin:10px 0 6px">받을 요일 <span class="sub">(여러 개 고를 수 있어요 · 기본: 일요일)</span></div>
+      <div class="row" id="np-days" style="gap:6px;flex-wrap:wrap">${DOW.map((d, i) => `<button type="button" class="chip${pref.dows.includes(i) ? ' on' : ''}" data-d="${i}" style="min-width:42px;text-align:center">${d}</button>`).join('')}</div>
+      <div class="sub" style="margin:10px 0 4px">받을 시간</div>
+      <div class="row" style="gap:6px"><select id="np-h" class="grow">${Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(x => `<option ${x === h ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span>
         <select id="np-m" class="grow">${['00', '10', '20', '30', '40', '50'].map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="btn sm" id="np-save" style="flex:none">저장</button></div>`;
     body = (sub
@@ -45,18 +46,23 @@ async function renderPushCard() {
   if (on) on.onclick = pushOn;
   if (off) off.onclick = pushOff;
   if (test) test.onclick = pushTest;
+  document.querySelectorAll('#np-days .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
   const ns = document.getElementById('np-save');
   if (ns) ns.onclick = savePref;
 }
 // ----- 받을 요일·시간 -----
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 async function loadPref() {
-  const { data } = await sb.from('notify_prefs').select('dow,at_time').eq('user_id', S.me.id).maybeSingle();
-  return data ? { dow: data.dow, time: String(data.at_time).slice(0, 5) } : { dow: 0, time: '07:30' };
+  const { data } = await sb.from('notify_prefs').select('dows,dow,at_time').eq('user_id', S.me.id).maybeSingle();
+  if (!data) return { dows: [0], time: '07:30' };
+  const dows = (Array.isArray(data.dows) && data.dows.length ? data.dows : [data.dow]).map(Number).sort((x, y) => x - y);
+  return { dows, time: String(data.at_time).slice(0, 5) };
 }
 async function savePref() {
-  const dow = +val('np-dow'), at_time = `${val('np-h')}:${val('np-m')}`;
-  await q(sb.from('notify_prefs').upsert({ user_id: S.me.id, dow, at_time, updated_at: new Date().toISOString() }), `매주 ${DOW[dow]}요일 ${at_time}에 알려드릴게요`);
+  const dows = [...document.querySelectorAll('#np-days .chip.on')].map(c => +c.dataset.d).sort((x, y) => x - y);
+  if (!dows.length) return toast('요일을 하나 이상 골라 주세요');
+  const at_time = `${val('np-h')}:${val('np-m')}`;
+  await q(sb.from('notify_prefs').upsert({ user_id: S.me.id, dow: dows[0], dows, at_time, updated_at: new Date().toISOString() }), `매주 ${dows.map(d => DOW[d]).join('·')}요일 ${at_time}에 알려드릴게요`);
   renderPushCard();
 }
 async function pushOn() {

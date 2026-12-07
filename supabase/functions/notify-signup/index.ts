@@ -106,16 +106,17 @@ async function digestRun() {
   const ok = new Set((ts || []).map((t) => t.id));
   const users = [...new Set((subs || []).map((x) => x.user_id))].filter((u) => ok.has(u));
   const due = users.filter((u) => {
-    const p = (prefs || []).find((x) => x.user_id === u) || { dow: 0, at_time: "07:30" };
+    const p = (prefs || []).find((x) => x.user_id === u) || { dow: 0, dows: [0], at_time: "07:30" };
     const [h, m] = String(p.at_time).split(":").map(Number);
     const t = h * 60 + m;
-    return p.dow === dow && t <= mins && mins - t < 40;
+    const days: number[] = Array.isArray(p.dows) && p.dows.length ? p.dows : [p.dow];
+    return days.includes(dow) && t <= mins && mins - t < 40;
   });
   if (!due.length) return { due: 0 };
   const msgs = await digestFor(due);
   let sent = 0;
   for (const u of due.filter((x) => msgs[x].hasDuty)) {
-    const dup = await db.from("push_digest_sent").insert({ user_id: u, sunday: msgs[u].sunday });
+    const dup = await db.from("push_digest_sent").insert({ user_id: u, sunday: msgs[u].sunday, sent_on: ymd(now) });
     if (dup.error) continue;
     const r = await sendAll((subs || []).filter((x) => x.user_id === u), JSON.stringify({ title: msgs[u].title, body: msgs[u].body, url: "/" }));
     sent += r.sent;
