@@ -8,18 +8,31 @@ function armBack() {
 }
 window.addEventListener('popstate', () => {
   if (!backArmed || !S.me) return;
-  if (document.getElementById('notice-pop')) { history.pushState({ guard: 1 }, ''); return; }
-  const cf = document.getElementById('confirm');
-  if (cf) { window._confirmNo?.(); history.pushState({ guard: 1 }, ''); return; }
-  if (document.getElementById('modal')) { closeModal(); history.pushState({ guard: 1 }, ''); return; }
-  if (S.tab !== 'home') { S.tab = 'home'; render(); history.pushState({ guard: 1 }, ''); return; }
+  if (goBack()) { history.pushState({ guard: 1 }, ''); return; }
   backArmed = false; history.back();
 });
+// 한 단계 뒤로: 공지 팝업은 그대로 → 입력창 → 경고창 → 겹친 창(이전 창으로) → 홈 탭. 처리했으면 true
+function goBack() {
+  if (document.getElementById('notice-pop')) return true;
+  if (document.getElementById('askform')) { window._askNo?.(); return true; }
+  if (document.getElementById('confirm')) { window._confirmNo?.(); return true; }
+  if (document.getElementById('modal')) { closeModal(); return true; }
+  if (S.tab !== 'home') { S.tab = 'home'; render(); return true; }
+  return false;
+}
 
 // ---------- 모달 ----------
+// 창 위에 다른 창을 열면(예: 기도제목 모아보기 → 아이 카드) 이전 창을 기억했다가, 닫기·뒤로가기 때 이전 창으로 돌아가요.
 let onCloseModal = null;
+const modalStack = []; let modalCur = null;
 function modal(title, body, onClose) {
-  closeModal(true);
+  const next = S._opening || null; S._opening = null;
+  if (document.getElementById('modal')) {
+    if (modalCur && (!next || next.name !== modalCur.name)) modalStack.push(modalCur);
+    document.getElementById('modal').remove();
+  } else if (!S._restoring) modalStack.length = 0;
+  S._restoring = false;
+  modalCur = next;
   onCloseModal = onClose || null;
   const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
   bg.innerHTML = `<div class="modal"><div class="head"><h2>${title}</h2><button class="x" onclick="closeModal()">×</button></div>${body}</div>`;
@@ -28,7 +41,10 @@ function modal(title, body, onClose) {
 }
 function closeModal(silent) {
   document.getElementById('modal')?.remove();
-  if (!silent && onCloseModal) { const f = onCloseModal; onCloseModal = null; f(); }
+  if (silent) { modalStack.length = 0; modalCur = null; return; }
+  if (modalStack.length) { const prev = modalStack.pop(); modalCur = null; onCloseModal = null; S._restoring = true; prev.fn(); return; }
+  modalCur = null;
+  if (onCloseModal) { const f = onCloseModal; onCloseModal = null; f(); }
 }
 const val = id => (document.getElementById(id)?.value ?? '').trim();
 // 모든 삭제·취소 전에 띄우는 경고창
@@ -60,7 +76,8 @@ function askForm(title, fields, okLabel = '저장') {
     bg.innerHTML = `<div class="confirm" style="max-width:380px"><h3 style="color:var(--ink)">${esc(title)}</h3>${fields.map(f).join('')}
       <div class="grid2" style="margin-top:14px"><button class="btn ghost" id="af-no">취소</button><button class="btn" id="af-yes">${esc(okLabel)}</button></div></div>`;
     document.body.appendChild(bg);
-    const done = v => { bg.remove(); resolve(v); };
+    const done = v => { bg.remove(); window._askNo = null; resolve(v); };
+    window._askNo = () => done(null);
     bg.querySelector('#af-no').onclick = () => done(null);
     bg.querySelector('#af-yes').onclick = () => done(Object.fromEntries(fields.map(x => [x.id, (document.getElementById('af-' + x.id)?.value ?? '').trim()])));
     bg.onclick = e => { if (e.target === bg) done(null); };
