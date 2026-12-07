@@ -13,9 +13,9 @@ async function viewAdmin() {
   });
   view().innerHTML = topbar('관리') + `
     <div class="card"><div class="row between"><h3>📢 팝업 공지</h3><button class="btn sm" onclick="openNotice()">+ 공지</button></div><div id="notice-admin"><div class="empty">불러오는 중…</div></div></div>
-    <div class="card"><h3>가입 승인 대기 ${pending.length}</h3>
-      ${pending.length ? pending.map(t => `<div class="list-item"><div class="grow name">${esc(t.name)}<div class="sub">${fmtTime(t.created_at)} 신청</div></div>
-        <button class="btn sm" onclick="approve('${t.id}')">승인</button><button class="btn warn sm" onclick="rejectT('${t.id}')">거절</button></div>`).join('') : '<div class="empty">없음</div>'}</div>
+    ${pending.length ? `<div class="card"><h3>가입 승인 대기 ${pending.length}</h3>
+      ${pending.map(t => `<div class="list-item"><div class="grow name">${esc(t.name)}<div class="sub">${fmtTime(t.created_at)} 신청</div></div>
+        <button class="btn sm" onclick="approve('${t.id}')">승인</button><button class="btn warn sm" onclick="rejectT('${t.id}')">거절</button></div>`).join('')}</div>` : ''}
     <div class="card"><h3>교사 역할·반 배정</h3>
       ${S.teachers.filter(t => t.approved).map(t => {
         const cls = S.tclasses.filter(y => y.teacher_id === t.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
@@ -23,6 +23,7 @@ async function viewAdmin() {
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
       ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}</div>
+    <div class="card row between"><div><h3 style="margin:0">🏆 달란트·출석 현황</h3><div class="sub">반별 순위, 아이별 출석·달란트를 기간별로 봐요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openTalentStats()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">반 편성·진급</h3><div class="sub">새해에 한 반씩 올리거나 아이 반을 옮겨요</div></div><button class="btn ghost sm" onclick="openPromote()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">달란트 항목</h3><div class="sub">출석 탭에서 아이 옆 '+달란트' 버튼을 눌러도 항목을 추가·삭제할 수 있어요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openItemManager()">항목 관리</button></div>
     <div class="card"><h3>백업</h3><div class="sub" style="margin-bottom:8px">무료 플랜은 자동 백업이 없어요. 한 달에 한 번 내려받아 두세요.</div>

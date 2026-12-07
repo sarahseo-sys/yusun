@@ -45,3 +45,25 @@ function askDelete(title, detail = '', okLabel = '삭제') {
     bg.onclick = e => { if (e.target === bg) done(false); };
   });
 }
+// 짧은 입력 창 (수정할 때 씀). fields: [{id, label, value, type:'text'|'textarea'|'select', options, placeholder}]
+function askForm(title, fields, okLabel = '저장') {
+  return new Promise(resolve => {
+    const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'askform';
+    const f = x => {
+      const v = esc(x.value ?? '');
+      const lab = x.label ? `<div class="sub" style="margin:8px 0 4px">${esc(x.label)}</div>` : '';
+      if (x.type === 'textarea') return lab + `<textarea id="af-${x.id}" placeholder="${esc(x.placeholder || '')}" style="min-height:${x.rows || 90}px">${v}</textarea>`;
+      if (x.type === 'select') return lab + `<select id="af-${x.id}">${x.options.map(o => `<option ${o === x.value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      if (x.type === 'date') return lab + `<input id="af-${x.id}" type="date" value="${v}">`;
+      return lab + `<input id="af-${x.id}" value="${v}" placeholder="${esc(x.placeholder || '')}" maxlength="${x.max || 300}">`;
+    };
+    bg.innerHTML = `<div class="confirm" style="max-width:380px"><h3 style="color:var(--ink)">${esc(title)}</h3>${fields.map(f).join('')}
+      <div class="grid2" style="margin-top:14px"><button class="btn ghost" id="af-no">취소</button><button class="btn" id="af-yes">${esc(okLabel)}</button></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); resolve(v); };
+    bg.querySelector('#af-no').onclick = () => done(null);
+    bg.querySelector('#af-yes').onclick = () => done(Object.fromEntries(fields.map(x => [x.id, (document.getElementById('af-' + x.id)?.value ?? '').trim()])));
+    bg.onclick = e => { if (e.target === bg) done(null); };
+    setTimeout(() => bg.querySelector('input,textarea')?.focus(), 50);
+  });
+}

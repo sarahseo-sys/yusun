@@ -1,4 +1,4 @@
-// 관리자 알림: 가입 신청이 들어오면 이 기기로 알림을 받는 설정 (관리 탭 맨 위 카드)
+// 알림 받기 설정: 모든 교사는 주일 아침 안내, 관리자는 가입 신청 알림도 (교사 탭·관리 탭 카드)
 const PUSH_FN = SUPABASE_URL + '/functions/v1/notify-signup';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -9,10 +9,11 @@ async function mySub() {
   return reg.pushManager.getSubscription();
 }
 async function renderPushCard() {
-  const v = view(); if (!v || S.tab !== 'admin') return;
+  const v = view(); if (!v || !['admin', 'together'].includes(S.tab)) return;
   document.getElementById('push-card')?.remove();
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const what = isAdmin() ? '주일 아침 7시 30분 안내와 가입 신청' : '주일 아침 7시 30분 안내(설교·담당·안전 메모)';
   let body;
   if (!pushSupported()) {
     body = ios && !standalone
@@ -23,12 +24,12 @@ async function renderPushCard() {
   } else {
     const sub = await mySub();
     body = sub
-      ? '<div class="sub" style="margin-bottom:8px">이 기기에서 가입 신청 알림을 받고 있어요.</div><div class="row"><button class="btn ghost sm" id="push-test">테스트 알림 보내기</button><button class="btn warn sm" id="push-off">알림 끄기</button></div>'
-      : '<div class="sub" style="margin-bottom:8px">가입 신청이 들어오면 이 기기로 알려드려요.</div><button class="btn sm" id="push-on">이 기기에서 알림 받기</button>';
+      ? `<div class="sub" style="margin-bottom:8px">이 기기에서 알림을 받고 있어요. (${what})</div><div class="row"><button class="btn ghost sm" id="push-test">테스트 알림 보내기</button><button class="btn ghost sm" id="push-off">알림 끄기</button></div>`
+      : `<div class="sub" style="margin-bottom:8px">${what}을 이 기기로 알려드려요.</div><button class="btn sm" id="push-on">이 기기에서 알림 받기</button>`;
   }
-  const h = document.querySelector('#view header.top');
-  if (!h) return;
-  h.insertAdjacentHTML('afterend', `<div class="card" id="push-card"><h3>🔔 가입 신청 알림</h3>${body}</div>`);
+  const html = `<div class="card" id="push-card"><h3>🔔 알림 받기</h3>${body}</div>`;
+  const slot = document.getElementById('push-slot'), h = document.querySelector('#view header.top');
+  if (slot) slot.innerHTML = html; else if (h) h.insertAdjacentHTML('afterend', html); else return;
   const on = document.getElementById('push-on'), off = document.getElementById('push-off'), test = document.getElementById('push-test');
   if (on) on.onclick = pushOn;
   if (off) off.onclick = pushOff;
@@ -61,5 +62,7 @@ async function pushTest() {
     toast(j.sent ? '테스트 알림을 보냈어요. 잠시 뒤 도착해요' : '보내지 못했어요. 알림을 껐다가 다시 켜 보세요');
   } catch (e) { console.error(e); toast('보내지 못했어요'); }
 }
+const togetherBase = viewTogether;
+viewTogether = async function () { await togetherBase(); renderPushCard(); };
 const adminBase = viewAdmin;
 viewAdmin = async function () { await adminBase(); renderPushCard(); };

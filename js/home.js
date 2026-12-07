@@ -23,6 +23,10 @@ async function viewHome() {
   const days = [...new Set(att.map(a => a.sunday))].sort().slice(-2);
   let absent = [];
   if (days.length === 2) absent = S.children.filter(c => !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present'));
+  // 결석이 시작된 주일 이후의 연락 기록
+  let contacts = [];
+  if (absent.length) contacts = (await sb.from('absence_contacts').select('*').in('child_id', absent.map(c => c.id)).gte('created_at', days[0] + 'T00:00:00+09:00').order('created_at', { ascending: false })).data || [];
+  const contactOf = id => contacts.find(x => x.child_id === id);
   const month = new Date().getMonth() + 1, nextMonth = month % 12 + 1;
   const bdayGroup = m => {
     const kids = S.children.filter(c => c.birth_month === m).sort((a, b) => (a.birth_day || 99) - (b.birth_day || 99));
@@ -41,7 +45,9 @@ async function viewHome() {
       ${tasksShown.length ? tasksShown.map(t => taskRow(t, viewHome)).join('') : '<div class="empty">남은 준비가 없어요</div>'}
       ${tasksDone.length ? `<div class="sub" style="margin:12px 0 0;font-weight:600">✔ 완료 (1주일 뒤 자동 삭제)</div>${tasksDone.map(t => taskRow(t, viewHome)).join('')}` : ''}
     </div>
-    ${absent.length ? `<div class="card"><h3>💌 2주 연속 결석</h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow name">${esc(c.name)}</div><span class="tag">${esc(className(c.class_id))}</span></div>`).join('')}</div>` : ''}
+    ${absent.length ? `<div class="card"><h3>💌 2주 연속 결석</h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => { const k = contactOf(c.id); return `<div class="list-item"><div class="grow" onclick="openChild('${c.id}')"><span class="name">${esc(c.name)}</span> <span class="tag">${esc(className(c.class_id))}</span>
+        ${k ? `<div class="sub">✔ ${fmtTime(k.created_at)} ${esc(teacherName(k.created_by))} T 연락${k.memo ? ' · ' + esc(k.memo) : ''}</div>` : '<div class="sub">아직 아무도 연락하지 않았어요</div>'}</div>
+        ${k ? (k.created_by === S.me.id || isAdmin() ? `<button class="cancel-link" onclick="undoContact('${k.id}')">취소</button>` : '') : `<button class="btn ghost sm" style="flex:none" onclick="markContact('${c.id}')">연락함</button>`}</div>`; }).join('')}</div>` : ''}
     ${bdays.length ? `<div class="card"><h3>🎂 생일 (${month}월·${nextMonth}월)</h3>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월${g.m === month ? ' · 이번 달' : ' · 다음 달'}</div>
       ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${t.birth_month}/${t.birth_day}</span>`).join('')}
       ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</div>` : ''}
@@ -99,4 +105,17 @@ function taskRow(t, after) {
   return `<div class="list-item"><input type="checkbox" ${t.done ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent);flex:none" onchange="doneTask('${t.id}', this.checked).then(${fn})">
     <div class="grow" onclick="openTask(${fn}, '${t.id}')" style="cursor:pointer"><span class="${t.done ? 'muted-line' : ''}">${esc(t.title)}</span> ${taskWho(t)}<div class="sub">${t.start && t.due ? `${fmtDate(t.start)}~${fmtDate(t.due)}` : t.due ? fmtDate(t.due) : '날짜 없음'}${!t.done && t.due ? ` <span class="tag ${dday(t.due) <= 7 ? 'warn' : ''}">${dday(t.due) > 0 ? 'D-' + dday(t.due) : dday(t.due) === 0 ? 'D-day' : '지남'}</span>` : ''}${t.done && t.done_by ? ` · ${esc(teacherName(t.done_by))} 완료` : ''}</div></div>
     <button class="btn ghost sm" onclick="openTask(${fn}, '${t.id}')">수정</button></div>`;
+}
+
+// 2주 연속 결석 아이: 누가 연락했는지 남겨서 겹치거나 빠지지 않게
+async function markContact(childId) {
+  const v = await askForm(`${childById(childId)?.name} 연락 기록`, [{ id: 'memo', label: '메모 (선택)', placeholder: '예: 감기로 쉬는 중, 다음 주 온대요' }], '연락함으로 표시');
+  if (!v) return;
+  await q(sb.from('absence_contacts').insert({ child_id: childId, memo: v.memo || null, created_by: S.me.id }), '연락했다고 표시했어요');
+  viewHome();
+}
+async function undoContact(id) {
+  if (!await askDelete('연락 표시를 취소할까요?', '', '취소하기')) return;
+  await q(sb.from('absence_contacts').delete().eq('id', id), '취소했어요');
+  viewHome();
 }

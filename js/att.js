@@ -5,8 +5,9 @@ async function viewAtt() {
   const { data } = await sb.from('attendance').select('*').eq('sunday', date).in('child_id', kids.map(k => k.id).length ? kids.map(k => k.id) : ['00000000-0000-0000-0000-000000000000']);
   S.attendance = data || [];
   // 이 날짜(주일)에 받은 달란트: 아이별로 +만 합산 (차감은 제외)
-  const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).gt('points', 0).in('child_id', kids.map(k => k.id)) : { data: [] };
-  const dayTotal = {}; (dayLogs || []).forEach(l => { dayTotal[l.child_id] = (dayTotal[l.child_id] || 0) + l.points; });
+  const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).in('child_id', kids.map(k => k.id)) : { data: [] };
+  const dayTotal = {}, daySpend = {};
+  (dayLogs || []).forEach(l => { const m = l.points > 0 ? dayTotal : daySpend; m[l.child_id] = (m[l.child_id] || 0) + l.points; });
   const editable = canEditClass(cid);
   const by = id => S.attendance.find(a => a.child_id === id);
   const cnt = S.attendance.filter(a => a.status === 'present').length;
@@ -17,7 +18,7 @@ async function viewAtt() {
       <div style="text-align:center"><div class="name">${fmtDate(date)} 주일</div><div class="sub">${date === lastSunday() ? '이번 주' : ''}</div></div>
       <button class="btn ghost sm" ${date >= lastSunday() ? 'disabled' : ''} onclick="S.attDate=addDays(S.attDate,7);viewAtt()">▶</button>
     </div>
-    <button class="btn ghost" style="width:100%;margin-bottom:10px" onclick="openTalentStats()">🏆 달란트 현황 (반별·전체·개인)</button>
+    <button class="btn ghost" style="width:100%;margin-bottom:10px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 (반별 순위·개인별)</button>
     <input id="att-q" placeholder="🔍 아이 이름 검색 (모든 반)" value="${esc(S.attQuery)}" style="margin-bottom:10px" oninput="S.attQuery=this.value;showKidSearch()">
     <div id="kid-search"></div>
     <div class="chips">${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
@@ -29,7 +30,7 @@ async function viewAtt() {
         const a = by(k.id); const st = a?.status;
         const warn = safetyOf(k.id).length;
         return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link${k.birth_month ? '' : ' no-bday'}">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b> · 누적 ${S.totals[k.id] || 0}</div></div>
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link${k.birth_month ? '' : ' no-bday'}">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}</div></div>
           <button class="talent-btn" ${editable ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
           <button class="status ${st === 'present' ? 'present' : ''}" ${editable ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석'}</button>
         </div>`;
@@ -67,6 +68,7 @@ async function openTalent(childId) {
   const { data: allLogs } = await sb.from('talent_logs').select('*').eq('child_id', childId).order('created_at', { ascending: false });
   const logs = (allLogs || []).slice(0, 30);
   modal(`${esc(c.name)} 달란트 · ${S.totals[childId] || 0}`, `
+    <button class="link-btn" style="margin:-4px 0 10px" onclick="openTalentStats()">🏆 전체 달란트·출석 현황 보기 ›</button>
     <div class="card"><h3>항목별로 받은 달란트</h3>${breakdownChips(allLogs || []) || '<div class="empty">아직 받은 달란트가 없어요</div>'}</div>
     ${editable ? `<div class="card"><h3>지급할 항목 고르기</h3>
       <div class="grid2">${S.items.filter(i => i.active).map(i => `<label class="check-item"><input type="checkbox" class="tl-item" value="${i.id}" style="width:18px;height:18px">${esc(i.name)} <span class="sub">+${i.points}</span></label>`).join('')}</div>
@@ -78,9 +80,8 @@ async function openTalent(childId) {
     <div class="card"><h3>사용 (달란트 잔치·시장)</h3>
       <div class="row"><input id="tl-spend" type="number" min="1" placeholder="사용한 달란트" class="grow"><button class="btn warn" onclick="spendTalent('${childId}')">차감</button></div>
     </div>` : '<div class="sub" style="margin-bottom:8px">보기 전용이에요</div>'}
-    <div class="card"><h3>내역</h3>${(logs || []).length ? logs.map(l => `<div class="list-item"><div class="grow">${esc(l.label)}${l.memo ? ` <span class="sub">· ${esc(l.memo)}</span>` : ''}<div class="sub">${fmtDate(l.sunday)} · ${esc(teacherName(l.created_by))}</div></div>
-      <b style="color:${l.points < 0 ? 'var(--warn)' : 'var(--gold)'}">${l.points > 0 ? '+' : ''}${l.points}</b>
-      ${editable && l.source !== 'attendance' ? `<button class="btn warn sm" onclick="cancelTalent('${l.id}','${childId}')">${l.source === 'spend' ? '사용 취소' : '지급 취소'}</button>` : ''}</div>`).join('') : '<div class="empty">아직 기록이 없어요</div>'}
+    <div class="card"><h3>내역</h3>${(logs || []).length ? logs.map(l => `<div class="list-item"><div class="grow">${esc(l.label)}${l.memo ? ` <span class="sub">· ${esc(l.memo)}</span>` : ''}<div class="sub">${fmtDate(l.sunday)} · ${esc(teacherName(l.created_by))}${editable && l.source !== 'attendance' ? ` · <button class="cancel-link" onclick="cancelTalent('${l.id}','${childId}')">${l.source === 'spend' ? '사용 취소' : '지급 취소'}</button>` : ''}</div></div>
+      <b class="pts" style="color:${l.points < 0 ? 'var(--warn)' : 'var(--gold)'}">${l.points > 0 ? '+' : ''}${l.points}</b></div>`).join('') : '<div class="empty">아직 기록이 없어요</div>'}
       <div class="sub" style="margin-top:6px">출석 5달란트는 출석 화면에서 출석을 해제하면 자동으로 빠져요.</div></div>`);
 }
 // 항목별 합계: 출석 15 · 헌금 3 · 사용 -4 처럼 보여줌
@@ -244,20 +245,20 @@ async function openChild(childId) {
       ${ed ? `<button class="btn ghost sm" style="margin-left:auto" onclick="openChildForm('${c.id}')">정보 수정</button>` : ''}
     </div>
     <div class="card"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>
-      ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span>${esc(s.content)}</span>${ed ? `<button class="x" style="font-size:16px" onclick="delRow('safety_notes','${s.id}','${c.id}',true)">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+      ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span class="grow">${esc(s.content)}</span>${ed ? `<button class="x ed" title="수정" onclick="editRow('safety_notes','${s.id}','${c.id}',true)">✎</button><button class="x" style="font-size:16px" onclick="delRow('safety_notes','${s.id}','${c.id}',true)">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('safety_notes', c.id, '예: 땅콩 알레르기, 계단 주의') : ''}</div>
     <div class="card"><h3>특이사항</h3><div style="white-space:pre-wrap;font-size:14px">${c.note ? esc(c.note) : '<span class="empty">없음</span>'}</div></div>
     <div class="card"><h3>🙏 기도제목</h3>
       ${(pr.data || []).length ? pr.data.map(p => `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent)" onchange="toggleAnswered('${p.id}', this.checked, '${c.id}')">
         <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div>
-        ${ed ? `<button class="x" style="font-size:16px" onclick="delRow('prayer_requests','${p.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+        ${ed ? `<button class="x ed" title="수정" onclick="editRow('prayer_requests','${p.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delRow('prayer_requests','${p.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('prayer_requests', c.id, '기도제목 추가') : ''}</div>
     <div class="card"><h3>📝 관찰 기록</h3>
-      ${(ob.data || []).length ? ob.data.map(o => `<div class="list-item"><div class="grow">${esc(o.content)}<div class="sub">${fmtTime(o.created_at)} · ${esc(teacherName(o.created_by))}</div></div>${ed ? `<button class="x" style="font-size:16px" onclick="delRow('observations','${o.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+      ${(ob.data || []).length ? ob.data.map(o => `<div class="list-item"><div class="grow">${esc(o.content)}<div class="sub">${fmtTime(o.created_at)} · ${esc(teacherName(o.created_by))}</div></div>${ed ? `<button class="x ed" title="수정" onclick="editRow('observations','${o.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delRow('observations','${o.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('observations', c.id, '오늘 있었던 일, 상담 내용') : ''}</div>
     <details class="card acc" data-sec="gd" ${S.openSec.has('gd') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('gd') : S.openSec.delete('gd')"><summary>👪 보호자 메모 <span class="sub">${(gd.data || []).length}건 · 연락처는 적지 않아요</span></summary>
       ${(gd.data || []).length ? gd.data.map(g => `<div class="list-item"><div class="grow"><span class="name">${esc(g.relation)}</span> ${esc(g.name || '')}${g.title ? ` <span class="tag">${esc(g.title)}</span>` : ''}${g.child_id !== c.id ? ` <span class="sub">· ${esc(childById(g.child_id)?.name || '')} 카드에서 등록</span>` : ''}${g.memo ? `<div class="sub" style="white-space:pre-wrap">${esc(g.memo)}</div>` : ''}</div>
-        ${canEditChild(g.child_id) ? `<button class="x" style="font-size:16px" onclick="delGuardian('${g.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+        ${canEditChild(g.child_id) ? `<button class="x ed" title="수정" onclick="editGuardian('${g.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delGuardian('${g.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${sibs.length ? '<div class="sub" style="margin-top:4px">형제 카드에 적은 보호자 메모도 함께 보여요.</div>' : ''}
       ${ed ? `<div class="stack" style="margin-top:8px"><div class="grid2"><select id="gd-rel"><option>어머니</option><option>아버지</option><option>할머니</option><option>할아버지</option><option>기타</option></select><input id="gd-title" placeholder="직분 (예: 집사)"></div>
         <input id="gd-name" placeholder="이름 (선택)"><input id="gd-memo" placeholder="메모 (예: 2부 예배 후 데리러 오심)">
@@ -306,6 +307,31 @@ async function delRow(table, id, childId, reload) {
   if (!await askDelete(`이 ${ROW_LABEL[table]}를 삭제할까요?`)) return;
   await q(sb.from(table).delete().eq('id', id), '삭제했어요');
   if (reload) await loadCore();
+  openChild(childId);
+}
+async function editRow(table, id, childId, reload) {
+  const { data: row } = await sb.from(table).select('*').eq('id', id).maybeSingle();
+  if (!row) return toast('이미 지워진 기록이에요');
+  const v = await askForm(`${ROW_LABEL[table]} 수정`, [{ id: 'content', value: row.content, type: 'textarea', rows: 70 }]);
+  if (!v) return;
+  if (!v.content) return toast('내용을 적어주세요');
+  if (v.content === row.content) return;
+  await q(sb.from(table).update({ content: v.content }).eq('id', id), '고쳤어요');
+  if (reload) await loadCore();
+  openChild(childId);
+}
+async function editGuardian(id, childId) {
+  const { data: g } = await sb.from('guardians').select('*').eq('id', id).maybeSingle();
+  if (!g) return toast('이미 지워진 메모예요');
+  const v = await askForm('보호자 메모 수정', [
+    { id: 'relation', label: '관계', type: 'select', value: g.relation, options: ['어머니', '아버지', '할머니', '할아버지', '기타'] },
+    { id: 'title', label: '직분', value: g.title, placeholder: '예: 집사' },
+    { id: 'name', label: '이름', value: g.name },
+    { id: 'memo', label: '메모', value: g.memo, type: 'textarea', rows: 60 }]);
+  if (!v) return;
+  if (PHONE_RE.test([v.name, v.title, v.memo].join(' '))) return toast('연락처(전화번호)는 저장하지 않아요');
+  if (!v.name && !v.title && !v.memo) return toast('이름, 직분, 메모 중 하나는 적어주세요');
+  await q(sb.from('guardians').update({ relation: v.relation, title: v.title || null, name: v.name || null, memo: v.memo || null }).eq('id', id), '고쳤어요');
   openChild(childId);
 }
 async function toggleAnswered(id, answered, childId) { await q(sb.from('prayer_requests').update({ answered }).eq('id', id), answered ? '응답됨 🙌' : null); openChild(childId); }

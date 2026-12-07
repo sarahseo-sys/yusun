@@ -1,15 +1,68 @@
-// ---------- 교사 명단 탭 ----------
-function viewTogether() {
+// ---------- 교사 탭 (교사 공간) ----------
+// 바로가기 · 알림 받기 · 이달 섬김표 · 교사 기도제목 · 교사 명단
+let tpShowAll = false;
+async function viewTogether() {
+  view().innerHTML = topbar('교사 공간') + '<div class="empty">불러오는 중…</div>';
+  const t = ymd(new Date()), mStart = t.slice(0, 7) + '-01';
+  const mEnd = ymd(new Date(+t.slice(0, 4), +t.slice(5, 7), 0));
+  const [su, tp] = await Promise.all([
+    sb.from('sundays').select('*').gte('sunday', mStart).lte('sunday', mEnd),
+    sb.from('teacher_prayers').select('*').order('created_at', { ascending: false }).limit(100),
+  ]);
+  if (S.tab !== 'together') return;
   const approved = S.teachers.filter(x => x.approved);
   const order = { admin: 0, preacher: 1, teacher: 2 };
   const list = [...approved].sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name, 'ko'));
-  view().innerHTML = topbar('교사 명단') + `
+  // 이달의 주일 목록
+  const suns = []; for (let d = parse(mStart); ymd(d) <= mEnd; d.setDate(d.getDate() + 1)) if (d.getDay() === 0) suns.push(ymd(d));
+  const plan = d => (su.data || []).find(x => x.sunday === d);
+  const who = id => id ? esc(teacherName(id)) + ' T' : '<span class="sub">미정</span>';
+  const canPlan = isAdmin() || isPreacher();
+  const prays = (tp.data || []).filter(p => S.teachers.some(x => x.id === p.teacher_id));
+  const open = prays.filter(p => !p.answered), done = prays.filter(p => p.answered);
+  const prayRow = p => {
+    const mine = p.teacher_id === S.me.id, can = mine || isAdmin();
+    return `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${mine ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent);flex:none" onchange="tpToggle('${p.id}', this.checked)">
+      <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${esc(teacherName(p.teacher_id))} T · ${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div>
+      ${can ? `<button class="x ed" title="수정" onclick="tpEdit('${p.id}')">✎</button><button class="x" style="font-size:16px" onclick="tpDel('${p.id}')">×</button>` : ''}</div>`;
+  };
+  S.tprays = prays;
+  view().innerHTML = topbar('교사 공간') + `
+    <div class="shortcuts">
+      <button class="btn ghost" onclick="openTalentStats()"><span>🏆 달란트 현황</span><span class="sub">반별 순위·아이별</span></button>
+      <button class="btn ghost" onclick="openPrayers()"><span>🙏 반별 기도제목</span><span class="sub">모아보기·카톡 복사</span></button>
+    </div>
+    <div class="card"><h3>🗓️ ${+t.slice(5, 7)}월 섬김표</h3>
+      ${suns.map(d => { const s = plan(d); return `<div class="list-item" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}
+        <div class="sub">기도 ${who(s?.prayer_by)} · 특송 ${who(s?.special_by)} · 헌금 ${who(s?.offering_by)}${s?.activity ? ' · 예배 후 ' + esc(s.activity) : ''}</div></div>${canPlan ? '<span class="sub">›</span>' : ''}</div>`; }).join('')}
+      ${canPlan ? '' : '<div class="sub" style="margin-top:6px">담당은 관리자·설교자가 정해요.</div>'}</div>
+    <div class="card"><h3>🙏 교사 기도제목 <span class="sub">서로 기도해요</span></h3>
+      ${open.length ? open.map(prayRow).join('') : '<div class="empty">아직 올라온 기도제목이 없어요</div>'}
+      ${done.length ? `<button class="link-btn" onclick="tpShowAll=!tpShowAll;viewTogether()">${tpShowAll ? '응답된 기도제목 접기' : `응답된 기도제목 ${done.length}개 보기`}</button>${tpShowAll ? done.map(prayRow).join('') : ''}` : ''}
+      <div class="row" style="margin-top:8px"><input id="tp-new" class="grow" placeholder="내 기도제목 나누기" maxlength="300"><button class="btn sm" onclick="tpAdd()">올리기</button></div></div>
+    <div id="push-slot"></div>
     <div class="card"><h3>👩‍🏫 선생님 ${approved.length}명</h3>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
-      return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
+      return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
         <div class="sub">${esc(cls || '반 없음')}${x.duties.length ? ' · ' + esc(x.duties.join(', ')) : ''}${x.birth_month ? ` · 🎂 ${x.birth_month}/${x.birth_day}` : ''}</div></div></div>`;
-    }).join('')}</div>
-    <div class="sub">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div>`;
+    }).join('')}
+      <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div></div>`;
+}
+async function tpAdd() {
+  const content = val('tp-new'); if (!content) return toast('기도제목을 적어주세요');
+  await q(sb.from('teacher_prayers').insert({ teacher_id: S.me.id, content }), '기도제목을 나눴어요');
+  viewTogether();
+}
+async function tpToggle(id, answered) { await q(sb.from('teacher_prayers').update({ answered }).eq('id', id), answered ? '응답됨 🙌' : null); viewTogether(); }
+async function tpEdit(id) {
+  const p = S.tprays.find(x => x.id === id); if (!p) return;
+  const v = await askForm('기도제목 수정', [{ id: 'content', value: p.content, type: 'textarea', rows: 70 }]);
+  if (!v || !v.content || v.content === p.content) return;
+  await q(sb.from('teacher_prayers').update({ content: v.content }).eq('id', id), '고쳤어요'); viewTogether();
+}
+async function tpDel(id) {
+  if (!await askDelete('이 기도제목을 삭제할까요?')) return;
+  await q(sb.from('teacher_prayers').delete().eq('id', id), '삭제했어요'); viewTogether();
 }
 // ---------- 일정 탭 (캘린더: 설교·일정·생일) ----------
 async function viewCal() {
@@ -67,21 +120,24 @@ function calendarCard() {
     <div class="cal" style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd" style="${i === 0 ? 'color:var(--warn)' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="row between" style="margin-top:10px"><span class="name">${fmtDate(S.calDay)}</span><button class="btn sm" onclick="openEvent('${S.calDay}')">+ 일정</button></div>
     ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
-      ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `<button class="x" style="font-size:16px" onclick="delEvent('${it.e.id}')">×</button>` : ''}</div>`).join('') : ''}
+      ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `<button class="x ed" title="수정" onclick="openEvent('${it.e.day}','${it.e.id}')">✎</button><button class="x" style="font-size:16px" onclick="delEvent('${it.e.id}')">×</button>` : ''}</div>`).join('') : ''}
     ${noDay.length ? `<div class="sub" style="margin-top:6px">${m}월 생일(날짜 미입력): ${noDay.map(c => esc(c.name)).join(', ')}</div>` : ''}</div>
     ${isSun ? sundayCard(S.calDay, S.sundays.find(x => x.sunday === S.calDay), '주일', true, viewCal) : ''}</div>`;
 }
-function openEvent(day) {
-  modal('일정 추가', `<div class="stack"><input id="ev-title" placeholder="예: 가족초청주일, 야외예배" maxlength="80">
-    <div class="grid2"><label class="sub">시작일<input id="ev-day" type="date" value="${day}"></label><label class="sub">끝나는 날 (선택)<input id="ev-end" type="date"></label></div>
-    <input id="ev-memo" placeholder="메모 (선택: 장소, 준비물 등)">
-    <button class="btn" style="width:100%" id="ev-save">추가</button></div>`);
+function openEvent(day, id) {
+  const ev = id ? S.events.find(x => x.id === id) : null;
+  modal(ev ? '일정 수정' : '일정 추가', `<div class="stack"><input id="ev-title" placeholder="예: 가족초청주일, 야외예배" maxlength="80" value="${esc(ev?.title)}">
+    <div class="grid2"><label class="sub">시작일<input id="ev-day" type="date" value="${ev ? ev.day : day}"></label><label class="sub">끝나는 날 (선택)<input id="ev-end" type="date" value="${ev?.end_day || ''}"></label></div>
+    <input id="ev-memo" placeholder="메모 (선택: 장소, 준비물 등)" value="${esc(ev?.memo)}">
+    <button class="btn" style="width:100%" id="ev-save">${ev ? '저장' : '추가'}</button></div>`);
   document.getElementById('ev-save').onclick = async () => {
     const title = val('ev-title'), d = val('ev-day'), e = val('ev-end') || null;
     if (!title) return toast('일정 이름을 적어주세요');
     if (!d) return toast('날짜를 골라주세요');
     if (e && e < d) return toast('끝나는 날이 시작일보다 빨라요');
-    await q(sb.from('events').insert({ day: d, end_day: e && e !== d ? e : null, title, memo: val('ev-memo') || null, created_by: S.me.id }), '일정을 추가했어요');
+    const row = { day: d, end_day: e && e !== d ? e : null, title, memo: val('ev-memo') || null };
+    if (ev) await q(sb.from('events').update(row).eq('id', ev.id), '일정을 고쳤어요');
+    else await q(sb.from('events').insert({ ...row, created_by: S.me.id }), '일정을 추가했어요');
     S.calMonth = d.slice(0, 7); S.calDay = d; closeModal(true); viewCal();
   };
 }
