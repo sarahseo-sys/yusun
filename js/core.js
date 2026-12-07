@@ -162,7 +162,7 @@ function renderPending() {
 
 // ---------- 공통 렌더 ----------
 function render() {
-  const tabs = [['home','🏠','홈'],['att','✅','출석'],['cal','📅','일정'],['together','👩‍🏫','교사']];
+  const tabs = [['home','🏠','홈'],['att','✅','출석'],['cal','🗓️','일정'],['together','👩‍🏫','교사']];
   if (isAdmin()) tabs.push(['admin','⚙️','관리']);
   $app.innerHTML = `<main id="view"></main>
     <nav class="tabs"><div class="in">${tabs.map(([k, ic, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}"><span class="ic">${ic}</span>${l}</button>`).join('')}</div></nav>`;
