@@ -238,7 +238,7 @@ function openMy() {
       <div class="list-item"><span class="grow sub">업데이트</span><span>${esc(INFO.updated)}</span></div>
       <div class="list-item"><span class="grow sub">교회</span><span>${esc(INFO.church)}</span></div>
       ${(INFO.details || []).map(([k, v]) => `<div class="list-item"><span class="grow sub">${esc(k)}</span><span style="text-align:right">${/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(v.replace(/^https?:\/\//, ''))}</a>` : esc(v)}</span></div>`).join('')}
-      <div class="list-item"><span class="grow sub">문의</span><span>${esc(S.teachers.filter(t => t.role === 'admin' && t.approved).map(t => t.name + ' 선생님').join(', ') || '관리자')}</span></div></div>`);
+      <div class="list-item"><span class="grow sub">문의</span><span>${esc(INFO.contact || S.teachers.filter(t => t.role === 'admin' && t.approved).map(t => t.name + ' 선생님').join(', ') || '관리자')}</span></div></div>`);
   document.getElementById('my-name-save').onclick = async () => {
     const name = val('my-name');
     if (!name) return toast('이름을 적어주세요');
