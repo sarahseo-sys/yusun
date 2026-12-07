@@ -35,7 +35,7 @@ async function renderPushCard() {
     const note = `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
     swHead = `<button type="button" id="push-sw" class="sw${sub ? ' on' : ''}" role="switch" aria-checked="${sub ? 'true' : 'false'}" aria-label="알림 받기"><i></i></button>`;
     body = sub
-      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div>${setter}${note}<button class="cancel-link" id="push-test" style="margin-top:12px">내 폰으로 미리 받아보기</button>`
+      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div>${setter}${note}<div class="row" style="gap:14px;margin-top:12px"><button class="cancel-link" id="push-test">내 폰으로 미리 받아보기</button>${isAdmin() ? '<button class="cancel-link" id="push-diag">🔍 알림 진단</button>' : ''}</div>`
       : `<div class="sub">스위치를 켜면 매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${note}`;
   }
   if (!body.includes('* 기도')) body += `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
@@ -47,6 +47,7 @@ async function renderPushCard() {
   if (sw && Notification.permission === 'denied') sw.onclick = showNotifGuide;
   else if (sw) sw.onclick = () => { sw.disabled = true; sw.classList.toggle('on'); (sw.getAttribute('aria-checked') === 'true' ? pushOff : pushOn)(); };
   if (test) test.onclick = pushTest;
+  const dg = document.getElementById('push-diag'); if (dg) dg.onclick = showPushDiag;
   document.querySelectorAll('#np-days .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
   const ns = document.getElementById('np-save');
   if (ns) ns.onclick = savePref;
@@ -120,4 +121,59 @@ function showNotifGuide() {
     if (Notification.permission === 'granted') { toast('알림이 허용됐어요. 스위치를 켜 주세요'); renderPushCard(); }
     else { toast('아직 차단돼 있어요'); showNotifGuide(); }
   };
+}
+
+// 관리자용 알림 진단: 이 기기의 구독·서비스워커·수신 기록을 한 화면에 보여줌 (비밀값은 보이지 않음)
+function readDiag() {
+  return new Promise(ok => {
+    try {
+      const r = indexedDB.open('kt-diag', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('log', { keyPath: 'k' });
+      r.onerror = () => ok({});
+      r.onsuccess = () => {
+        const db = r.result, out = {};
+        const req = db.transaction('log').objectStore('log').getAll();
+        req.onsuccess = () => { (req.result || []).forEach(x => { out[x.k] = x; }); ok(out); };
+        req.onerror = () => ok({});
+      };
+    } catch (e) { ok({}); }
+  });
+}
+async function showPushDiag() {
+  document.getElementById('diag-sheet')?.remove();
+  const el = document.createElement('div');
+  el.id = 'diag-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
+  el.innerHTML = '<div class="modal"><div class="head"><h2>🔍 알림 진단</h2><button class="x" id="diag-x" aria-label="닫기">×</button></div><div class="card"><div id="diag-body" class="sub">확인 중…</div></div><button class="btn ghost" style="width:100%" id="diag-re">다시 확인</button></div>';
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); };
+  document.getElementById('diag-x').onclick = close;
+  const run = async () => {
+    const L = [], ok = (b) => b ? '✅' : '❌';
+    const tm = t => new Date(t).toLocaleString('ko-KR', { hour12: false });
+    const ua = navigator.userAgent;
+    const browser = /SamsungBrowser/i.test(ua) ? '삼성 인터넷' : /Chrome\//.test(ua) ? '크롬' : '기타';
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    L.push(`실행 환경: ${browser} · ${standalone ? '설치한 앱' : '브라우저 탭'}`);
+    L.push(`알림 권한: ${'Notification' in window ? Notification.permission : '지원 안 함'}`);
+    let reg = null, sub = null;
+    try { reg = await navigator.serviceWorker.getRegistration('/'); } catch (e) {}
+    L.push(`${ok(reg)} 서비스워커 등록${reg ? ` · 범위 ${reg.scope.replace(location.origin, '')} · 상태 ${reg.active ? reg.active.state : '대기/없음'}` : ''}`);
+    if (reg) { try { sub = await reg.pushManager.getSubscription(); } catch (e) {} }
+    L.push(`${ok(sub)} 푸시 구독 (이 기기)${sub ? ' · ' + new URL(sub.endpoint).host : ''}`);
+    if (sub) {
+      const { data } = await sb.from('push_subs').select('id').eq('endpoint', sub.endpoint);
+      L.push(`${ok(data && data.length)} 서버에 이 구독이 저장됨`);
+    }
+    if (reg && reg.getNotifications) { try { L.push(`지금 표시 중인 알림: ${(await reg.getNotifications()).length}개`); } catch (e) {} }
+    const d = await readDiag();
+    if (d.last) {
+      L.push(`${ok(true)} 마지막 푸시 수신: ${tm(d.last.t)}`);
+      L.push(`${ok(d.last.shown)} 알림 표시 호출 ${d.last.shown ? '성공' : '실패' + (d.last.err ? ' · ' + d.last.err : '')}${d.last.parseErr ? ' · 내용 해석 오류 ' + d.last.parseErr : ''}`);
+    } else L.push('❌ 이 기기에서 푸시를 받은 기록이 아직 없어요');
+    if (d.change) L.push(`구독이 바뀐 기록: ${tm(d.change.t)}`);
+    document.getElementById('diag-body').innerHTML = L.map(x => `<div style="padding:3px 0">${esc(x)}</div>`).join('') + '<div class="sub" style="margin-top:8px;font-size:12px">"내 폰으로 미리 받아보기"를 누른 뒤 이 창에서 "다시 확인"을 눌러 보세요. 푸시를 받은 기록이 생기면 폰까지는 도착한 거예요.</div>';
+  };
+  document.getElementById('diag-re').onclick = run;
+  run();
 }
