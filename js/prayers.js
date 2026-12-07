@@ -14,7 +14,7 @@ viewHome = async function () {
   if (!anchor || document.getElementById('pray-card')) return;
   const el = document.createElement('button');
   el.className = 'card pray-card'; el.id = 'pray-card';
-  el.innerHTML = `🙏 반별 기도제목 <b>${n}건</b><span class="sub">응답 기다리는 중 · 눌러서 모아보기 ›</span>`;
+  el.innerHTML = `<div class="grow"><div class="name">🙏 반별 기도제목</div><div class="sub">응답 기다리는 기도제목 · 눌러서 모아보기</div></div><b>${n}건 ›</b>`;
   el.onclick = () => openPrayers();
   anchor.before(el);
 };

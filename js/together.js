@@ -63,7 +63,7 @@ function calendarCard() {
   const mv = k => { const dt = new Date(y, m - 1 + k, 1); return ymd(dt).slice(0, 7); };
   const isSun = parse(S.calDay).getDay() === 0;
   return `<div id="cal"><div class="card"><div class="row between"><button class="btn ghost sm" onclick="S.calMonth='${mv(-1)}';viewCal()">◀</button>
-      <h3 style="margin:0">📅 ${y}년 ${m}월</h3><button class="btn ghost sm" onclick="S.calMonth='${mv(1)}';viewCal()">▶</button></div>
+      <h3 style="margin:0">🗓️ ${y}년 ${m}월</h3><button class="btn ghost sm" onclick="S.calMonth='${mv(1)}';viewCal()">▶</button></div>
     <div class="cal" style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd" style="${i === 0 ? 'color:var(--warn)' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="row between" style="margin-top:10px"><span class="name">${fmtDate(S.calDay)}</span><button class="btn sm" onclick="openEvent('${S.calDay}')">+ 일정</button></div>
     ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
