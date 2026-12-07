@@ -1,15 +1,22 @@
 // ---------- 뒤로가기 (안드로이드 쓸어넘기기·뒤로 버튼) ----------
-// 앱 안에 '가드' 기록 하나를 두고, 뒤로가기가 오면 확인창 → 모달 → 홈 탭 순으로 닫는다. 홈에서 한 번 더 하면 앱을 나간다.
+// 앱 안에 '가드' 기록 하나를 두고, 뒤로가기가 오면 확인창 → 모달 → 홈 탭 순으로 닫는다. 홈에서는 2초 안에 두 번 하면 앱을 나간다.
 let backArmed = false;
 function armBack() {
   if (backArmed) return; backArmed = true;
   history.replaceState({ base: 1 }, '');
   history.pushState({ guard: 1 }, '');
 }
+// 뒤로가기가 한 번의 쓸어넘기기에 두 번 겹쳐 들어오면(앱의 밀기 + 휴대폰 뒤로가기) 한 번만 처리한다.
+// 홈에서는 바로 나가지 않고 "한 번 더" 안내를 띄운 뒤, 2초 안에 한 번 더 하면 앱을 나간다.
+window._backAt = 0; let exitAt = 0;
 window.addEventListener('popstate', () => {
   if (!backArmed || !S.me) return;
+  const now = Date.now();
+  if (now - window._backAt < 350) { history.pushState({ guard: 1 }, ''); return; }
+  window._backAt = now;
   if (goBack()) { history.pushState({ guard: 1 }, ''); return; }
-  backArmed = false; history.back();
+  if (exitAt && now - exitAt < 2000) { backArmed = false; history.back(); return; }
+  exitAt = now; toast('한 번 더 밀면 앱에서 나가요'); history.pushState({ guard: 1 }, '');
 });
 // 한 단계 뒤로: 공지 팝업은 그대로 → 입력창 → 경고창 → 겹친 창(이전 창으로) → 홈 탭. 처리했으면 true
 function goBack() {

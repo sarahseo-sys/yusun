@@ -6,7 +6,7 @@
   window[name] = function (...a) { S._opening = { name, fn: () => window[name](...a) }; return orig.apply(this, a); };
 });
 // 2) 화면 어디서든 오른쪽으로 밀면 한 단계 뒤로. 가로로 넘기는 영역(반 고르기 등)과 입력칸에서는 동작하지 않아요.
-// 화면 왼쪽 끝에서 시작한 밀기는 휴대폰 자체 뒤로가기에 맡겨요 (아이폰 설치 앱은 자체 기능이 없어서 끝에서도 동작).
+// 화면 왼쪽 끝(40px)에서 시작한 밀기는 휴대폰 자체 뒤로가기에 맡겨요 (아이폰 설치 앱은 자체 기능이 없어서 끝에서도 동작).
 (() => {
   const iosApp = /iphone|ipad|ipod/i.test(navigator.userAgent) && (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
   let st = null;
@@ -20,14 +20,14 @@
   };
   document.addEventListener('touchstart', e => {
     const t = e.touches[0];
-    st = e.touches.length === 1 && !blocked(e.target) && (iosApp || t.clientX > 24) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    st = e.touches.length === 1 && !blocked(e.target) && (iosApp || t.clientX > 40) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
   }, { passive: true });
   document.addEventListener('touchend', e => {
     if (!st || !S.me) return;
     const t = e.changedTouches[0], dx = t.clientX - st.x, dy = Math.abs(t.clientY - st.y);
     const ok = dx > 80 && dy < 50 && dy < dx * 0.5 && Date.now() - st.at < 700;
     st = null;
-    if (ok) goBack();
+    if (ok && Date.now() - (window._backAt || 0) > 350) { window._backAt = Date.now(); goBack(); }
   }, { passive: true });
   document.addEventListener('touchcancel', () => { st = null; }, { passive: true });
 })();
