@@ -149,6 +149,9 @@ async function showPushDiag() {
   el.onclick = e => { if (e.target === el) close(); };
   document.getElementById('diag-x').onclick = close;
   const run = async () => {
+    const btn = document.getElementById('diag-re'), bd = document.getElementById('diag-body');
+    if (btn) { btn.disabled = true; btn.textContent = '확인 중…'; }
+    bd.style.opacity = '.4'; await new Promise(r => setTimeout(r, 350));
     const L = [], ok = (b) => b ? '✅' : '❌';
     const tm = t => new Date(t).toLocaleString('ko-KR', { hour12: false });
     const ua = navigator.userAgent;
@@ -172,8 +175,10 @@ async function showPushDiag() {
       L.push(`${ok(d.last.shown)} 알림 표시 호출 ${d.last.shown ? '성공' : '실패' + (d.last.err ? ' · ' + d.last.err : '')}${d.last.parseErr ? ' · 내용 해석 오류 ' + d.last.parseErr : ''}`);
     } else L.push('❌ 이 기기에서 푸시를 받은 기록이 아직 없어요');
     if (d.change) L.push(`구독이 바뀐 기록: ${tm(d.change.t)}`);
-    document.getElementById('diag-body').innerHTML = L.map(x => `<div style="padding:3px 0">${esc(x)}</div>`).join('') + '<div class="sub" style="margin-top:8px;font-size:12px">"내 폰으로 미리 받아보기"를 누른 뒤 이 창에서 "다시 확인"을 눌러 보세요. 푸시를 받은 기록이 생기면 폰까지는 도착한 거예요.</div>';
+    L.unshift('확인한 시각: ' + new Date().toLocaleTimeString('ko-KR', { hour12: false }));
+    bd.style.opacity = '1'; if (btn) { btn.disabled = false; btn.textContent = '다시 확인'; }
+    bd.innerHTML = L.map(x => `<div style="padding:3px 0">${esc(x)}</div>`).join('') + '<div class="sub" style="margin-top:8px;font-size:12px">"내 폰으로 미리 받아보기"를 누른 뒤 이 창에서 "다시 확인"을 눌러 보세요. 푸시를 받은 기록이 생기면 폰까지는 도착한 거예요.</div>';
   };
-  document.getElementById('diag-re').onclick = run;
-  run();
+  document.getElementById('diag-re').onclick = () => run().catch(e => { document.getElementById('diag-body').textContent = '확인 중 오류: ' + (e && e.message || e); const b = document.getElementById('diag-re'); if (b) { b.disabled = false; b.textContent = '다시 확인'; } });
+  document.getElementById('diag-re').onclick();
 }
