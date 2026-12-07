@@ -23,6 +23,8 @@ function goBack() {
   if (document.getElementById('notice-pop')) return true;
   if (document.getElementById('askform')) { window._askNo?.(); return true; }
   if (document.getElementById('confirm')) { window._confirmNo?.(); return true; }
+  const sheets = document.querySelectorAll('.modal-bg[id$="-sheet"]'); // 아래에서 올라오는 창(앱 정보·알림 안내 등)은 뒤로가기로 먼저 닫음
+  if (sheets.length) { sheets[sheets.length - 1].remove(); return true; }
   if (document.getElementById('modal')) { closeModal(); return true; }
   if (S.tab !== 'home') { S.tab = 'home'; render(); return true; }
   return false;

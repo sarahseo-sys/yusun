@@ -232,13 +232,7 @@ function openMy() {
       <input id="my-pw2" type="password" placeholder="한 번 더" autocomplete="new-password">
       <button class="btn ghost" style="width:100%" id="my-pw-save">비밀번호 변경</button></div>
     <button class="btn warn" style="width:100%" onclick="logout()">로그아웃</button>
-    <div class="card" style="margin-top:12px"><h3>앱 정보</h3>
-      <div class="list-item"><span class="grow sub">앱</span><span>${esc(INFO.name)}</span></div>
-      <div class="list-item"><span class="grow sub">버전</span><span>${esc(INFO.version)}${INFO.stage ? ' · ' + esc(INFO.stage) : ''}</span></div>
-      <div class="list-item"><span class="grow sub">업데이트</span><span>${esc(INFO.updated)}</span></div>
-      <div class="list-item"><span class="grow sub">교회</span><span>${esc(INFO.church)}</span></div>
-      ${(INFO.details || []).map(([k, v]) => `<div class="list-item"><span class="grow sub">${esc(k)}</span><span style="text-align:right">${/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(v.replace(/^https?:\/\//, ''))}</a>` : esc(v)}</span></div>`).join('')}
-      <div class="list-item"><span class="grow sub">문의</span><span>${esc(INFO.contact || S.teachers.filter(t => t.role === 'admin' && t.approved).map(t => t.name + ' 선생님').join(', ') || '관리자')}</span></div></div>`);
+    <button id="app-info-btn" class="cancel-link" style="display:block;margin:14px auto 0;font-size:13px;min-height:36px" onclick="openAppInfo()">${esc(INFO.version)}${INFO.stage ? ' · ' + esc(INFO.stage) : ''} · 앱 정보 ›</button>`);
   document.getElementById('my-name-save').onclick = async () => {
     const name = val('my-name');
     if (!name) return toast('이름을 적어주세요');
@@ -267,4 +261,23 @@ function openMy() {
     if (error) return toast('변경하지 못했어요: ' + error.message);
     toast('비밀번호를 바꿨어요'); closeModal();
   };
+}
+
+// 앱 정보: 마이페이지에는 버전 한 줄만 두고, 누르면 아래에서 올라오는 창으로 보여준다 (뒤로가기로도 닫힘)
+function openAppInfo() {
+  document.getElementById('info-sheet')?.remove();
+  const row = (k, v) => `<div class="list-item"><span class="grow sub" style="white-space:nowrap">${esc(k)}</span><span style="text-align:right">${v}</span></div>`;
+  const contact = INFO.contact || S.teachers.filter(t => t.role === 'admin' && t.approved).map(t => t.name + ' 선생님').join(', ') || '관리자';
+  const el = document.createElement('div');
+  el.id = 'info-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
+  el.innerHTML = `<div class="modal"><div class="head"><h2>앱 정보</h2><button class="x" id="info-x" aria-label="닫기">×</button></div>
+    <div class="card">${row('앱', esc(INFO.name))}${row('버전', esc(INFO.version) + (INFO.stage ? ' · ' + esc(INFO.stage) : ''))}${row('업데이트', esc(INFO.updated))}${row('교회', esc(INFO.church))}
+      ${(INFO.details || []).map(([k, v]) => row(k, /^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(v.replace(/^https?:\/\//, ''))}</a>` : esc(v))).join('')}
+      ${row('문의', esc(contact))}</div>
+    <button class="btn ghost" style="width:100%" id="info-refresh">🔄 최신 화면으로 새로고침 (캐시 비우기)</button>
+    <div class="sub" style="text-align:center;margin-top:6px">화면이 이상하거나 옛 화면이 보일 때 눌러 보세요.</div></div>`;
+  document.body.appendChild(el);
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  document.getElementById('info-x').onclick = () => el.remove();
+  document.getElementById('info-refresh').onclick = () => refreshApp();
 }

@@ -106,8 +106,7 @@ const myInstBase = openMy;
 openMy = function () {
   myInstBase();
   const m = document.querySelector('#modal .card');
-  const btns = (isInstalled() ? '' : `<button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="installNow()">📲 홈 화면에 앱으로 설치하기</button>`)
-    + `<button class="btn ghost" style="width:100%;margin-bottom:12px" onclick="refreshApp()">🔄 최신 화면으로 새로고침 (캐시 비우기)</button>`;
+  const btns = (isInstalled() ? '' : `<button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="installNow()">📲 홈 화면에 앱으로 설치하기</button>`);
   m?.insertAdjacentHTML('beforebegin', btns);
 };
 document.addEventListener('DOMContentLoaded', paintInappBar);
