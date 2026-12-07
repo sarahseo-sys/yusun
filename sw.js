@@ -15,7 +15,8 @@ async function diagLog(k, rec) {
   } catch (x) {}
 }
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// 업데이트될 때 쌓여 있던 예전 알림을 정리
+self.addEventListener('activate', e => e.waitUntil(Promise.all([self.clients.claim(), self.registration.getNotifications().then(l => l.forEach(n => n.close())).catch(() => {})])));
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
     const rec = { t: Date.now(), hasData: !!e.data };
@@ -24,6 +25,8 @@ self.addEventListener('push', e => {
     try {
       await self.registration.showNotification(d.title || '유치부 교사방', {
         body: d.body || '', icon: '/icon-192.png', badge: '/favicon-32.png', data: { url: d.url || '/' },
+        // 같은 종류는 쌓이지 않고 새 알림이 이전 것을 대체하며, 올 때마다 다시 알려준다
+        tag: d.tag || ((d.title || '').indexOf('가입') >= 0 ? 'kt-signup' : (d.title || '').indexOf('[미리보기]') === 0 ? 'kt-preview' : 'kt-digest'), renotify: true,
       });
       rec.shown = true;
     } catch (x) { rec.shown = false; rec.err = String((x && x.message) || x); }
