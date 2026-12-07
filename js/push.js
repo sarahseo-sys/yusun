@@ -21,7 +21,8 @@ async function renderPushCard() {
       ? '<div class="sub">아이폰은 사파리 공유 버튼 → "홈 화면에 추가"로 앱을 설치한 뒤, 설치한 앱에서 열어야 알림을 받을 수 있어요.</div>'
       : '<div class="sub">이 브라우저에서는 알림을 지원하지 않아요. 크롬(안드로이드)이나 설치한 앱에서 열어 주세요.</div>';
   } else if (Notification.permission === 'denied') {
-    body = '<div class="sub">알림이 차단돼 있어요. 휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용한 뒤 다시 열어 주세요.</div>';
+    swHead = `<button type="button" id="push-sw" class="sw" role="switch" aria-checked="false" aria-label="알림 받기"><i></i></button>`;
+    body = '<div class="sub">알림이 차단돼 있어요. 스위치를 누르면 허용하는 방법을 알려드려요.</div>';
   } else {
     const sub = await mySub();
     const [h, m] = pref.time.split(':');
@@ -42,7 +43,8 @@ async function renderPushCard() {
   const slot = document.getElementById('push-slot'), h = document.querySelector('#view header.top');
   if (slot) slot.innerHTML = html; else if (h) h.insertAdjacentHTML('afterend', html); else return;
   const sw = document.getElementById('push-sw'), test = document.getElementById('push-test');
-  if (sw) sw.onclick = () => { sw.disabled = true; sw.classList.toggle('on'); (sw.getAttribute('aria-checked') === 'true' ? pushOff : pushOn)(); };
+  if (sw && Notification.permission === 'denied') sw.onclick = showNotifGuide;
+  else if (sw) sw.onclick = () => { sw.disabled = true; sw.classList.toggle('on'); (sw.getAttribute('aria-checked') === 'true' ? pushOff : pushOn)(); };
   if (test) test.onclick = pushTest;
   document.querySelectorAll('#np-days .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
   const ns = document.getElementById('np-save');
@@ -66,6 +68,7 @@ async function savePref() {
 async function pushOn() {
   try {
     const perm = await Notification.requestPermission();
+    if (perm === 'denied') { renderPushCard(); return showNotifGuide(); }
     if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); return renderPushCard(); }
     const reg = await navigator.serviceWorker.ready;
     const { publicKey } = await (await fetch(PUSH_FN)).json();
@@ -92,3 +95,28 @@ async function pushTest() {
 }
 const togetherBase = viewTogether;
 viewTogether = async function () { await togetherBase(); renderPushCard(); };
+
+// 알림이 차단됐을 때: 브라우저가 다시 묻지 않으므로 허용하는 길을 안내
+function showNotifGuide() {
+  document.getElementById('notif-sheet')?.remove();
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const steps = standalone
+    ? ['폰 <b>설정</b> → <b>앱</b> → <b>유치부</b>', '<b>알림</b>을 눌러 <b>허용</b>으로 바꾸기', '앱으로 돌아와 아래 <b>다시 확인</b> 누르기']
+    : ['주소창 왼쪽 <b>자물쇠(또는 설정) 아이콘</b> 누르기', '<b>권한</b> 또는 <b>사이트 설정</b> → <b>알림</b>을 <b>허용</b>으로 바꾸기', '아래 <b>다시 확인</b> 누르기'];
+  const el = document.createElement('div');
+  el.id = 'notif-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
+  el.innerHTML = `<div class="modal"><div class="head"><h2>🔔 알림을 허용해 주세요</h2><button class="x" id="notif-x" aria-label="닫기">×</button></div>
+    <div class="card"><div class="sub" style="margin-bottom:6px">이 기기에서 알림이 차단돼 있어요. 앱이 다시 물어볼 수 없어서 직접 바꿔 주셔야 해요.</div>
+      <ol class="inst-steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <div class="sub" style="margin-top:8px">삼성 인터넷에서 계속 안 되면 크롬에서 열어 켜 보세요.</div></div>
+    <button class="btn" style="width:100%" id="notif-re">다시 확인</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); };
+  document.getElementById('notif-x').onclick = close;
+  document.getElementById('notif-re').onclick = () => {
+    close();
+    if (Notification.permission === 'granted') { toast('알림이 허용됐어요. 스위치를 켜 주세요'); renderPushCard(); }
+    else { toast('아직 차단돼 있어요'); showNotifGuide(); }
+  };
+}
