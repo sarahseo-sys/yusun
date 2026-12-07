@@ -61,10 +61,11 @@ function targetSunday(now = kstNow()) {
 // 주일 안내 문구 (앱의 미리보기와 같은 모양)
 async function digestFor(userIds: string[]) {
   const now = kstNow(), sun = targetSunday(now), today = ymd(now);
-  const [{ data: s }, { data: sn }, { data: kids }] = await Promise.all([
+  const [{ data: s }, { data: sn }, { data: kids }, { data: tcs }] = await Promise.all([
     db.from("sundays").select("*").eq("sunday", sun).maybeSingle(),
     db.from("safety_notes").select("child_id"),
     db.from("children").select("id").eq("active", true),
+    db.from("teacher_classes").select("teacher_id,class_id"),
   ]);
   const active = new Set((kids || []).map((k) => k.id));
   const safe = new Set((sn || []).map((x) => x.child_id).filter((id) => active.has(id))).size;
@@ -72,9 +73,17 @@ async function digestFor(userIds: string[]) {
   const when = days === 0 ? "오늘" : days === 1 ? "내일" : "이번";
   const md = `${+sun.slice(5, 7)}/${+sun.slice(8, 10)}`;
   const title = `${when} 주일(${md}) 안내 🙏`;
-  const ROLES: [string, string][] = [["prayer_by", "기도"], ["special_by", "특송"], ["offering_by", "헌금"], ["activity_by", "활동"]];
+  // 기도·활동은 선생님 본인, 특송·헌금은 반 지정 → 그 반 담임·보조 모두
+  const myClasses = (uid: string) => new Set((tcs || []).filter((x) => x.teacher_id === uid).map((x) => x.class_id));
   return Object.fromEntries(userIds.map((uid) => {
-    const mine = s ? ROLES.filter(([k]) => s[k] === uid).map(([, l]) => l) : [];
+    const mc = myClasses(uid);
+    const mine: string[] = [];
+    if (s) {
+      if (s.prayer_by === uid) mine.push("기도");
+      if (s.special_class && mc.has(s.special_class)) mine.push("특송");
+      if (s.offering_class && mc.has(s.offering_class)) mine.push("헌금");
+      if (s.activity_by === uid) mine.push("활동");
+    }
     // 그 주에 맡은 일이 있는 사람에게만: 주제 + 내 담당 업무
     const lines = [
       s?.title ? `📖 ${s.title}` : "📖 설교 제목은 아직 정해지지 않았어요",

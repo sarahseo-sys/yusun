@@ -56,12 +56,16 @@ async function viewHome() {
 }
 
 // ---------- 주일 계획 (설교 + 예배 순서 담당) ----------
-const ROLES = [['prayer_by', '기도'], ['special_by', '특송'], ['offering_by', '헌금']];
+// 기도는 선생님, 특송·헌금은 반(그 반 담임·보조가 준비)
+const ROLES = [['prayer_by', '기도'], ['special_class', '특송'], ['offering_class', '헌금']];
+const isClassKey = k => k.endsWith('_class');
+const classWho = cid => cid ? (myClassIds().includes(cid) ? `<b class="me-duty">${esc(className(cid))}</b>` : esc(className(cid))) : '<span class="sub">미정</span>';
+const dutyMine = s => !!s && (['prayer_by', 'activity_by'].some(k => s[k] === S.me.id) || ['special_class', 'offering_class'].some(k => s[k] && myClassIds().includes(s[k])));
 function sundayCard(day, s, label, full, after) {
   const can = isAdmin() || isPreacher();
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
-  const roles = s ? ROLES.map(([k, l]) => [l, who(s[k])]) : [];
+  const roles = s ? ROLES.map(([k, l]) => [l, isClassKey(k) ? classWho(s[k]) : who(s[k])]) : [];
   const act = s && (s.activity || s.activity_by) ? `<div class="act-row"><span class="sub">활동</span><span class="grow">${s.activity ? esc(s.activity) : '<span class="sub">미정</span>'}</span>${s.activity_by ? `<span class="tag">${who(s.activity_by)}</span>` : ''}</div>` : '';
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn})">${s ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
@@ -73,6 +77,7 @@ function sundayCard(day, s, label, full, after) {
 async function openSermon(sun, after = viewHome) {
   const { data: s0 } = await sb.from('sundays').select('*').eq('sunday', sun).maybeSingle();
   const s = s0 || {};
+  const pickClass = k => `<select id="sm-${k}"><option value="">미정</option>${S.classes.map(c => `<option value="${c.id}" ${s[k] === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
   const pick = (k) => `<select id="sm-${k}"><option value="">미정</option>${S.teachers.filter(t => t.approved).map(t => `<option value="${t.id}" ${s[k] === t.id ? 'selected' : ''}>${esc(t.name)} T</option>`).join('')}</select>`;
   modal(`${fmtDate(sun)} 주일 계획`, `<div class="stack">
     <h3 style="margin:4px 0 0">설교</h3>
@@ -81,13 +86,16 @@ async function openSermon(sun, after = viewHome) {
     <input id="sm-verse" placeholder="핵심구절" value="${esc(s.memory_verse)}">
     <textarea id="sm-sum" placeholder="설교 요약, 반별 활동에 참고할 내용">${esc(s.summary)}</textarea>
     <h3 style="margin:8px 0 0">예배 순서 담당</h3>
-    ${ROLES.map(([k, l]) => `<label class="row"><span style="width:56px" class="sub">${l}</span>${pick(k)}</label>`).join('')}
+    ${ROLES.map(([k, l]) => `<label class="row"><span style="width:56px" class="sub">${l}</span>${isClassKey(k) ? pickClass(k) : pick(k)}</label>`).join('')}
+    <div class="sub">특송·헌금은 반을 고르면 그 반 담임·보조 선생님께 알림이 가요.</div>
     <label class="row"><span style="width:56px" class="sub">활동</span><input id="sm-activity" placeholder="예: 성탄 카드 만들기" value="${esc(s.activity)}"></label>
     <label class="row"><span style="width:56px" class="sub">활동 담당</span>${pick('activity_by')}</label>
     <button class="btn" style="width:100%" id="sm-save">저장</button></div>`);
   document.getElementById('sm-save').onclick = async () => {
     const row = { sunday: sun, title: val('sm-title'), scripture: val('sm-scr'), memory_verse: val('sm-verse'), summary: val('sm-sum'), activity: val('sm-activity') || null, updated_by: S.me.id, updated_at: new Date().toISOString() };
-    ['prayer_by', 'special_by', 'offering_by', 'activity_by'].forEach(k => row[k] = val('sm-' + k) || null);
+    ['prayer_by', 'activity_by'].forEach(k => row[k] = val('sm-' + k) || null);
+    ['special_class', 'offering_class'].forEach(k => row[k] = +val('sm-' + k) || null);
+    row.special_by = null; row.offering_by = null;
     await q(sb.from('sundays').upsert(row), '저장했어요');
     closeModal(true); after();
   };
