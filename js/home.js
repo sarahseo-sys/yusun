@@ -60,7 +60,7 @@ const ROLES = [['prayer_by', '기도'], ['special_by', '특송'], ['offering_by'
 function sundayCard(day, s, label, full, after) {
   const can = isAdmin() || isPreacher();
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
-  const who = id => id ? esc(teacherName(id)) + ' T' : '<span class="sub">미정</span>';
+  const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const roles = s ? ROLES.map(([k, l]) => [l, who(s[k])]) : [];
   const act = s && (s.activity || s.activity_by) ? `<div class="act-row"><span class="sub">활동</span><span class="grow">${s.activity ? esc(s.activity) : '<span class="sub">미정</span>'}</span>${s.activity_by ? `<span class="tag">${who(s.activity_by)}</span>` : ''}</div>` : '';
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn})">${s ? '수정' : '입력'}</button>` : ''}</div>

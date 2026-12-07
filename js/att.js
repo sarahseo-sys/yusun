@@ -1,16 +1,31 @@
 // ---------- 출석 ----------
 async function viewAtt() {
   const date = S.attDate, cid = S.attClass;
-  const kids = S.children.filter(c => c.class_id === cid);
+  const isAll = cid === 'all', flt = S.attFilter || 'all';
+  const kids = isAll ? S.children.slice() : S.children.filter(c => c.class_id === cid);
   const { data } = await sb.from('attendance').select('*').eq('sunday', date).in('child_id', kids.map(k => k.id).length ? kids.map(k => k.id) : ['00000000-0000-0000-0000-000000000000']);
   S.attendance = data || [];
   // 이 날짜(주일)에 받은 달란트: 아이별로 +만 합산 (차감은 제외)
   const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).in('child_id', kids.map(k => k.id)) : { data: [] };
   const dayTotal = {}, daySpend = {};
   (dayLogs || []).forEach(l => { const m = l.points > 0 ? dayTotal : daySpend; m[l.child_id] = (m[l.child_id] || 0) + l.points; });
-  const editable = canEditClass(cid);
+  const editable = isAll ? false : canEditClass(cid);
   const by = id => S.attendance.find(a => a.child_id === id);
   const cnt = S.attendance.filter(a => a.status === 'present').length;
+  const isPresent = k => by(k.id)?.status === 'present';
+  const shown = kids.filter(k => flt === 'all' || (flt === 'present' ? isPresent(k) : !isPresent(k)));
+  const kidRow = k => {
+    const a = by(k.id); const st = a?.status; const ed = canEditClass(k.class_id);
+    const warn = safetyOf(k.id).length;
+    return `<div class="list-item" style="flex-wrap:wrap">
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link${k.birth_month ? '' : ' no-bday'}">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}</div></div>
+          <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
+          <button class="status ${st === 'present' ? 'present' : ''}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석'}</button>
+        </div>`;
+  };
+  const listHtml = !shown.length ? `<div class="empty">${kids.length ? (flt === 'present' ? '출석한 아이가 없어요' : '결석한 아이가 없어요') : `아직 이 반에 등록된 아이가 없어요${editable ? ' · 위의 + 아이 버튼으로 추가해 주세요' : ''}`}</div>`
+    : isAll ? S.classes.map(c => { const g = shown.filter(k => k.class_id === c.id); return g.length ? `<div class="sub" style="font-weight:600;margin:10px 0 2px">${esc(c.name)} · ${g.length}명</div>${g.map(kidRow).join('')}` : ''; }).join('')
+    : shown.map(kidRow).join('');
   const canAdd = isAdmin() || myClassIds().length;
   view().innerHTML = topbar('출석', canAdd ? '<button class="btn sm" onclick="openChildForm()">+ 아이</button>' : '') + `
     <div class="card row between">
@@ -21,20 +36,13 @@ async function viewAtt() {
     <button class="btn ghost" style="width:100%;margin-bottom:10px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 (반별 순위·개인별)</button>
     <input id="att-q" placeholder="🔍 아이 이름 검색 (모든 반)" value="${esc(S.attQuery)}" style="margin-bottom:10px" oninput="S.attQuery=this.value;showKidSearch()">
     <div id="kid-search"></div>
-    <div class="chips">${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
+    <div class="chips"><button class="chip ${isAll ? 'on' : ''}" onclick="S.attClass='all';viewAtt()">전체</button>${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
     <div class="card">
-      <div class="row between" style="margin-bottom:4px"><h3 style="margin:0">${esc(className(cid))} · ${cnt}/${kids.length}명</h3>
+      <div class="row between" style="margin-bottom:4px"><h3 style="margin:0">${isAll ? '전체' : esc(className(cid))} · ${cnt}/${kids.length}명</h3>
         ${editable && kids.length ? `<button class="btn ghost sm" onclick="allPresent()">모두 출석</button>` : ''}</div>
-      ${!editable ? '<div class="sub">보기 전용이에요 (담당 반만 체크할 수 있어요)</div>' : ''}
-      ${kids.length ? kids.map(k => {
-        const a = by(k.id); const st = a?.status;
-        const warn = safetyOf(k.id).length;
-        return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link${k.birth_month ? '' : ' no-bday'}">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}</div></div>
-          <button class="talent-btn" ${editable ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
-          <button class="status ${st === 'present' ? 'present' : ''}" ${editable ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석'}</button>
-        </div>`;
-      }).join('') : `<div class="empty">아직 이 반에 등록된 아이가 없어요${editable ? ' · 위의 + 아이 버튼으로 추가해 주세요' : ''}</div>`}
+      <div class="chips" style="margin:6px 0">${[['all', `전체 ${kids.length}`], ['present', `출석 ${cnt}`], ['absent', `결석 ${kids.length - cnt}`]].map(([v, l]) => `<button class="chip ${flt === v ? 'on' : ''}" data-flt="${v}" onclick="S.attFilter='${v}';viewAtt()">${l}</button>`).join('')}</div>
+      ${!editable && !isAll ? '<div class="sub">보기 전용이에요 (담당 반만 체크할 수 있어요)</div>' : ''}${isAll ? '<div class="sub">내 반 아이만 체크할 수 있어요</div>' : ''}
+      ${listHtml}
     </div>
     <div class="sub">출석 버튼을 누르면 출석 체크되고 5달란트가 쌓여요. 다시 누르면 해제되고 달란트도 빠져요. 체크하지 않은 아이는 결석이에요. 이름을 누르면 아이 정보가 열려요. <span class="no-bday" style="font-weight:600">파란 이름</span>은 생일이 아직 없는 아이예요.</div>`;
   showKidSearch();

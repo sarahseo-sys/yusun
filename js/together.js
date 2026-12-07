@@ -16,7 +16,7 @@ async function viewTogether() {
   // 이달의 주일 목록
   const suns = []; for (let d = parse(mStart); ymd(d) <= mEnd; d.setDate(d.getDate() + 1)) if (d.getDay() === 0) suns.push(ymd(d));
   const plan = d => (su.data || []).find(x => x.sunday === d);
-  const who = id => id ? esc(teacherName(id)) + ' T' : '<span class="sub">미정</span>';
+  const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const canPlan = isAdmin() || isPreacher();
   const prays = (tp.data || []).filter(p => S.teachers.some(x => x.id === p.teacher_id));
   const open = prays.filter(p => !p.answered), done = prays.filter(p => p.answered);
@@ -33,7 +33,7 @@ async function viewTogether() {
       <button class="btn ghost" onclick="openPrayers()"><span>🙏 반별 기도제목</span><span class="sub">모아보기·카톡 복사</span></button>
     </div>
     <div class="card"><h3>🗓️ ${+t.slice(5, 7)}월 섬김표</h3>
-      ${suns.map(d => { const s = plan(d); return `<div class="list-item" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}
+      ${suns.map(d => { const s = plan(d); const mineRow = s && ['prayer_by', 'special_by', 'offering_by', 'activity_by'].some(k => s[k] === S.me.id); return `<div class="list-item${mineRow ? ' mine-row' : ''}" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}
         <div class="sub">기도 ${who(s?.prayer_by)} · 특송 ${who(s?.special_by)} · 헌금 ${who(s?.offering_by)}${s?.activity ? ' · 활동 ' + esc(s.activity) : ''}</div></div>${canPlan ? '<span class="sub">›</span>' : ''}</div>`; }).join('')}
       ${canPlan ? '' : '<div class="sub" style="margin-top:6px">담당은 관리자·설교자가 정해요.</div>'}</div>
     <div class="card"><h3>🙏 교사 기도제목 <span class="sub">서로 기도해요</span></h3>

@@ -4,8 +4,8 @@ import webpush from "npm:web-push@3.6.7";
 
 // 알림 보내기 기능.
 // 1) 가입 신청이 들어오면 관리자 기기로 알림 (DB 트리거가 호출)
-// 2) 주일 아침 안내: 오늘 설교·담당·안전 메모 아이 수를 알림 받는 모든 교사에게 (예약 작업이 비밀값을 붙여 호출)
-// 3) 테스트 알림: 로그인한 교사 본인 기기에만
+// 2) 주일 안내: 각자 정한 요일·시간(기본 일요일 07:30)에 다가오는 주일의 설교·담당·안전 메모 (10분마다 예약 작업이 비밀값을 붙여 호출)
+// 3) 미리 받아보기: 로그인한 교사 본인 기기에만 지금 시점의 안내를 보냄
 // 서명 키와 예약 호출 비밀값은 push_config 표에만 있고 코드에는 없다.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -49,32 +49,69 @@ async function sendAll(subs: Sub[], payload: string) {
   return { sent, removed, failed };
 }
 
-const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+// 한국 시간 기준 지금
+const kstNow = () => new Date(Date.now() + 9 * 3600e3);
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+// 안내할 주일: 오늘이 주일이면 오늘, 아니면 다가오는 주일
+function targetSunday(now = kstNow()) {
+  const d = new Date(now); d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
+  return ymd(d);
+}
 
-async function sundayMorning() {
-  const today = kstToday();
-  if (new Date(today + "T00:00:00Z").getUTCDay() !== 0) return { skipped: "not sunday" };
-  const dup = await db.from("push_sunday_sent").insert({ sunday: today });
-  if (dup.error) return { skipped: "already sent" };
-  const [{ data: s }, { data: ts }, { data: sn }, { data: kids }] = await Promise.all([
-    db.from("sundays").select("*").eq("sunday", today).maybeSingle(),
-    db.from("teachers").select("id,name").eq("approved", true),
+// 주일 안내 문구 (앱의 미리보기와 같은 모양)
+async function digestFor(userIds: string[]) {
+  const now = kstNow(), sun = targetSunday(now), today = ymd(now);
+  const [{ data: s }, { data: sn }, { data: kids }] = await Promise.all([
+    db.from("sundays").select("*").eq("sunday", sun).maybeSingle(),
     db.from("safety_notes").select("child_id"),
     db.from("children").select("id").eq("active", true),
   ]);
-  const nm = (id: string | null) => (id ? (ts || []).find((t) => t.id === id)?.name : null);
-  const roles = s ? [["기도", s.prayer_by], ["특송", s.special_by], ["헌금", s.offering_by]]
-    .filter(([, id]) => id).map(([l, id]) => `${l} ${nm(id as string) ?? ""} T`) : [];
   const active = new Set((kids || []).map((k) => k.id));
   const safe = new Set((sn || []).map((x) => x.child_id).filter((id) => active.has(id))).size;
-  const lines = [
-    s?.title ? `설교: ${s.title}` : "설교가 아직 올라오지 않았어요",
-    roles.length ? roles.join(" · ") : "",
-    safe ? `안전 메모 있는 아이 ${safe}명 · 출석 화면에서 ⚠ 표시를 확인하세요` : "",
-  ].filter(Boolean);
-  const { data: subs } = await db.from("push_subs").select("*").in("user_id", (ts || []).map((t) => t.id));
-  if (!subs?.length) return { sent: 0, note: "no subscriptions" };
-  return await sendAll(subs, JSON.stringify({ title: "오늘은 주일이에요 🙏", body: lines.join("\n"), url: "/" }));
+  const days = Math.round((Date.parse(sun) - Date.parse(today)) / 864e5);
+  const when = days === 0 ? "오늘" : days === 1 ? "내일" : "이번";
+  const md = `${+sun.slice(5, 7)}/${+sun.slice(8, 10)}`;
+  const title = `${when} 주일(${md}) 안내 🙏`;
+  const ROLES: [string, string][] = [["prayer_by", "기도"], ["special_by", "특송"], ["offering_by", "헌금"], ["activity_by", "활동"]];
+  return Object.fromEntries(userIds.map((uid) => {
+    const mine = s ? ROLES.filter(([k]) => s[k] === uid).map(([, l]) => l) : [];
+    // 그 주에 맡은 일이 있는 사람에게만: 주제 + 내 담당 업무
+    const lines = [
+      s?.title ? `📖 ${s.title}` : "📖 설교 제목은 아직 정해지지 않았어요",
+      mine.length ? `🙋 내 담당: ${mine.join(", ")}` : "이번 주는 맡은 일이 없어요",
+      mine.includes("활동") && s?.activity ? `활동 내용: ${s.activity}` : "",
+      mine.length && safe ? `⚠ 안전 메모 있는 아이 ${safe}명` : "",
+    ].filter(Boolean);
+    return [uid, { title: mine.length ? `${when} 주일(${md}) 내 담당 🙏` : title, body: lines.join("\n"), sunday: sun, hasDuty: mine.length > 0 }];
+  }));
+}
+
+// 10분마다 호출됨: 각자 정한 요일·시간이 된 사람 중, 그 주에 맡은 일이 있는 사람에게만 한 번씩 보냄 (설정 없으면 일요일 07:30)
+async function digestRun() {
+  const now = kstNow(), dow = now.getUTCDay(), mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const [{ data: subs }, { data: prefs }, { data: ts }] = await Promise.all([
+    db.from("push_subs").select("*"),
+    db.from("notify_prefs").select("*"),
+    db.from("teachers").select("id").eq("approved", true),
+  ]);
+  const ok = new Set((ts || []).map((t) => t.id));
+  const users = [...new Set((subs || []).map((x) => x.user_id))].filter((u) => ok.has(u));
+  const due = users.filter((u) => {
+    const p = (prefs || []).find((x) => x.user_id === u) || { dow: 0, at_time: "07:30" };
+    const [h, m] = String(p.at_time).split(":").map(Number);
+    const t = h * 60 + m;
+    return p.dow === dow && t <= mins && mins - t < 40;
+  });
+  if (!due.length) return { due: 0 };
+  const msgs = await digestFor(due);
+  let sent = 0;
+  for (const u of due.filter((x) => msgs[x].hasDuty)) {
+    const dup = await db.from("push_digest_sent").insert({ user_id: u, sunday: msgs[u].sunday });
+    if (dup.error) continue;
+    const r = await sendAll((subs || []).filter((x) => x.user_id === u), JSON.stringify({ title: msgs[u].title, body: msgs[u].body, url: "/" }));
+    sent += r.sent;
+  }
+  return { due: due.length, duty: due.filter((x) => msgs[x].hasDuty).length, sent };
 }
 
 Deno.serve(async (req) => {
@@ -86,11 +123,11 @@ Deno.serve(async (req) => {
     }
     const body = await req.json().catch(() => ({}));
 
-    if (body.action === "sunday") {
+    if (body.action === "digest") {
       const k = await getKeys();
       const given = req.headers.get("x-cron-secret") || "";
       if (!k.cron_secret || given !== k.cron_secret) return json({ error: "forbidden" }, 403);
-      return json(await sundayMorning());
+      return json(await digestRun());
     }
 
     if (body.action === "test") {
@@ -101,7 +138,9 @@ Deno.serve(async (req) => {
       if (!me?.approved) return json({ error: "approved only" }, 403);
       const { data: subs } = await db.from("push_subs").select("*").eq("user_id", u.user.id);
       if (!subs?.length) return json({ sent: 0, note: "no subscriptions" });
-      return json(await sendAll(subs, JSON.stringify({ title: "알림 테스트", body: "이 기기에서 알림을 받을 수 있어요", url: "/" })));
+      // 미리 받아보기: 지금 시점의 실제 주일 안내를 내 기기로
+      const m = (await digestFor([u.user.id]))[u.user.id];
+      return json(await sendAll(subs, JSON.stringify({ title: "[미리보기] " + m.title, body: m.body, url: "/" })));
     }
 
     const teacher_id = body.teacher_id;
