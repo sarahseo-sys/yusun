@@ -15,7 +15,7 @@ async function renderPushCard() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const pref = await loadPref();
   const when = `${pref.dows.map(d => DOW[d]).join('·')}요일 ${pref.time}`;
-  let body;
+  let body, swHead = '';
   if (!pushSupported()) {
     body = ios && !standalone
       ? '<div class="sub">아이폰은 사파리 공유 버튼 → "홈 화면에 추가"로 앱을 설치한 뒤, 설치한 앱에서 열어야 알림을 받을 수 있어요.</div>'
@@ -31,20 +31,18 @@ async function renderPushCard() {
       <div class="row" style="gap:6px"><select id="np-h" class="grow">${Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map(x => `<option ${x === h ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span>
         <select id="np-m" class="grow">${['00', '10', '20', '30', '40', '50'].map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="btn sm" id="np-save" style="flex:none">저장</button></div>`;
-    body = (sub
-      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div>${setter}`
-      : `<div class="sub">매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${setter}`)
-      + `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`
-      + (sub ? `<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="push-test">내 폰으로 미리 받아보기</button><button class="btn ghost sm" id="push-off">알림 끄기</button></div>`
-        : `<button class="btn sm" style="margin-top:10px" id="push-on">이 기기에서 알림 받기</button>`);
+    const note = `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
+    swHead = `<button type="button" id="push-sw" class="sw${sub ? ' on' : ''}" role="switch" aria-checked="${sub ? 'true' : 'false'}" aria-label="알림 받기"><i></i></button>`;
+    body = sub
+      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div>${setter}${note}<button class="cancel-link" id="push-test" style="margin-top:12px">내 폰으로 미리 받아보기</button>`
+      : `<div class="sub">스위치를 켜면 매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${note}`;
   }
   if (!body.includes('* 기도')) body += `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
-  const html = `<div class="card" id="push-card"><h3>🔔 알림 받기</h3>${body}</div>`;
+  const html = `<div class="card" id="push-card"><div class="row between" style="align-items:center;margin-bottom:6px"><h3 style="margin:0">🔔 알림 받기</h3>${swHead}</div>${body}</div>`;
   const slot = document.getElementById('push-slot'), h = document.querySelector('#view header.top');
   if (slot) slot.innerHTML = html; else if (h) h.insertAdjacentHTML('afterend', html); else return;
-  const on = document.getElementById('push-on'), off = document.getElementById('push-off'), test = document.getElementById('push-test');
-  if (on) on.onclick = pushOn;
-  if (off) off.onclick = pushOff;
+  const sw = document.getElementById('push-sw'), test = document.getElementById('push-test');
+  if (sw) sw.onclick = () => { sw.disabled = true; sw.classList.toggle('on'); (sw.getAttribute('aria-checked') === 'true' ? pushOff : pushOn)(); };
   if (test) test.onclick = pushTest;
   document.querySelectorAll('#np-days .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
   const ns = document.getElementById('np-save');
