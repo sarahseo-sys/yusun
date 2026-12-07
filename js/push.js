@@ -39,6 +39,7 @@ async function renderPushCard() {
       : `<div class="sub">스위치를 켜면 매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${note}`;
   }
   if (!body.includes('* 기도')) body += `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
+  if (/SamsungBrowser/i.test(navigator.userAgent)) body += `<div class="sub" id="push-samsung" style="margin-top:10px;padding:8px 10px;background:var(--accent-soft);border-radius:10px;font-size:12px">삼성 인터넷에서는 알림이 안 올 수 있어요. 알림은 <b>크롬</b>에서 앱을 설치해 켜면 가장 안정적이에요.</div>`;
   const html = `<div class="card" id="push-card"><div class="row between" style="align-items:center;margin-bottom:6px"><h3 style="margin:0">🔔 알림 받기</h3>${swHead}</div>${body}</div>`;
   const slot = document.getElementById('push-slot'), h = document.querySelector('#view header.top');
   if (slot) slot.innerHTML = html; else if (h) h.insertAdjacentHTML('afterend', html); else return;
