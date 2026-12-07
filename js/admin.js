@@ -4,6 +4,8 @@ async function viewAdmin() {
   await loadCore();
   const pending = S.teachers.filter(t => !t.approved);
   const month = new Date().toISOString().slice(0, 7);
+  const { data: codeRow } = await sb.from('app_settings').select('value').eq('key', 'signup_code').maybeSingle();
+  const signupCode = (codeRow?.value || '').trim();
   const { data: att } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', month + '-01').lte('sunday', lastSunday());
   const stats = S.classes.map(c => {
     const ids = new Set(S.children.filter(k => k.class_id === c.id).map(k => k.id));
@@ -16,6 +18,9 @@ async function viewAdmin() {
     ${pending.length ? `<div class="card"><h3>가입 승인 대기 ${pending.length}</h3>
       ${pending.map(t => `<div class="list-item"><div class="grow name">${esc(t.name)}<div class="sub">${fmtTime(t.created_at)} 신청</div></div>
         <button class="btn sm" onclick="approve('${t.id}')">승인</button><button class="btn warn sm" onclick="rejectT('${t.id}')">거절</button></div>`).join('')}</div>` : ''}
+    <div class="card"><div class="row between"><h3>가입 코드</h3><button class="btn ghost sm" id="code-edit">${signupCode ? '바꾸기' : '만들기'}</button></div>
+      <div class="sub">${signupCode ? `선생님이 가입할 때 이 코드를 넣으면 승인 없이 바로 시작해요. 코드를 모르면 승인 대기로 가요.` : '코드를 만들면 선생님이 승인 없이 바로 가입할 수 있어요. 지금은 꺼져 있어요.'}</div>
+      ${signupCode ? `<div class="row between" style="margin-top:8px"><b style="font-size:20px;letter-spacing:1px" id="code-val">${esc(signupCode)}</b><button class="btn ghost sm" id="code-off">끄기</button></div>` : ''}</div>
     <div class="card"><h3>교사 역할·반 배정</h3>
       ${S.teachers.filter(t => t.approved).map(t => {
         const cls = S.tclasses.filter(y => y.teacher_id === t.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
@@ -28,6 +33,17 @@ async function viewAdmin() {
     <div class="card"><h3>백업</h3><div class="sub" style="margin-bottom:8px">무료 플랜은 자동 백업이 없어요. 한 달에 한 번 내려받아 두세요.</div>
       <button class="btn" style="width:100%" onclick="backup()">전체 데이터 엑셀로 내려받기</button></div>`;
   loadNoticeAdmin();
+  document.getElementById('code-edit').onclick = () => editSignupCode(signupCode);
+  const off = document.getElementById('code-off');
+  if (off) off.onclick = async () => { if (!await askDelete('가입 코드를 끌까요?', '끄면 새로 가입하는 선생님은 모두 승인 대기가 돼요.', '끄기')) return; await q(sb.from('app_settings').upsert({ key: 'signup_code', value: '', updated_at: new Date().toISOString() }), '껐어요'); viewAdmin(); };
+}
+async function editSignupCode(cur) {
+  const v = await askForm(cur ? '가입 코드 바꾸기' : '가입 코드 만들기', [{ id: 'code', label: '새 코드 (6~20자, 영문·숫자·한글)', value: cur || '', placeholder: '예: good2027' }]);
+  if (!v) return;
+  const code = (v.code || '').trim();
+  if (code.length < 6 || code.length > 20 || /\s/.test(code)) return toast('공백 없이 6~20자로 적어주세요');
+  await q(sb.from('app_settings').upsert({ key: 'signup_code', value: code, updated_at: new Date().toISOString() }), '저장했어요');
+  viewAdmin();
 }
 // 진급: 반 순서(sort)대로 한 단계 위 반으로, 마지막 반(7세반)은 졸업(명단에서 빼기)
 function openPromote(auto) {
@@ -58,11 +74,11 @@ function openTeacher(id, approving = false) {
   const t = S.teachers.find(x => x.id === id);
   const tc = S.tclasses.filter(y => y.teacher_id === id);
   modal(`${esc(t.name)} 선생님`, `<div class="card stack"><h3>이름</h3><input id="tt-name" value="${esc(t.name)}" maxlength="20">
-      <label class="sub">직분 (선택) <input id="tt-title" list="tt-titles" value="${esc(t.title)}" maxlength="10" placeholder="예: 부장, 총무, 서기"></label><datalist id="tt-titles">${['부장', '총무', '서기', '회계', '교사'].map(x => `<option value="${x}">`).join('')}</datalist>
+      <label class="sub">직책 (선택) <input id="tt-title" list="tt-titles" value="${esc(t.title)}" maxlength="10" placeholder="예: 부장, 총무, 서기"></label><datalist id="tt-titles">${['부장', '총무', '서기', '회계'].map(x => `<option value="${x}">`).join('')}</datalist>
       <div class="row between"><span class="sub" id="tt-email">가입 이메일: 확인하려면 누르세요</span><button class="btn ghost sm" id="tt-email-btn">이메일 확인</button></div></div>
     <div class="card stack"><h3>역할</h3>
       <select id="tt-role">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${t.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <div class="sub">관리자: 모든 반 수정·교사 승인 / 교사: 배정된 반만 수정 / 설교자: 설교 입력, 나머지는 보기만</div></div>
+      <div class="sub">관리자: 모든 반 수정·교사 승인 / 교사: 배정된 반만 수정 / 설교자: 설교 입력, 나머지는 보기만 (주일 예배 정보는 모든 선생님이 수정해요)</div></div>
     <div class="card"><h3>사역</h3>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="tt-duty" value="${d}" ${t.duties.includes(d) ? 'checked' : ''} style="width:20px;height:20px">${d} <span class="sub">${DUTY_DESC[d]}</span></label>`).join('')}</div>
     <div class="card"><h3>반 배정</h3>${S.classes.map(c => { const cur = tc.find(y => y.class_id === c.id); return `<div class="row" style="padding:4px 0"><span class="grow">${esc(c.name)}</span>
       <select class="tt-cls" data-cid="${c.id}" style="width:120px"><option value="">-</option><option ${cur?.position === '담임' ? 'selected' : ''}>담임</option><option ${cur?.position === '보조' ? 'selected' : ''}>보조</option></select></div>`; }).join('')}</div>

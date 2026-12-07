@@ -17,7 +17,7 @@ async function viewTogether() {
   const suns = []; for (let d = parse(mStart); ymd(d) <= mEnd; d.setDate(d.getDate() + 1)) if (d.getDay() === 0) suns.push(ymd(d));
   const plan = d => (su.data || []).find(x => x.sunday === d);
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
-  const canPlan = isAdmin() || isPreacher();
+  const canPlan = true; // 승인된 모든 선생님이 수정
   const prays = (tp.data || []).filter(p => S.teachers.some(x => x.id === p.teacher_id));
   const open = prays.filter(p => !p.answered), done = prays.filter(p => p.answered);
   const prayRow = p => {
@@ -35,7 +35,7 @@ async function viewTogether() {
     <div class="card"><h3>🗓️ ${+t.slice(5, 7)}월 섬김표</h3>
       ${suns.map(d => { const s = plan(d); const mineRow = dutyMine(s); return `<div class="list-item${mineRow ? ' mine-row' : ''}" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}
         <div class="sub">기도 ${who(s?.prayer_by)} · 특송 ${classWho(s?.special_class)} · 헌금 ${classWho(s?.offering_class)}</div>${s?.activity || s?.activity_by ? `<div class="sub">활동 ${s.activity ? esc(s.activity) : '미정'}${s.activity_by ? ' · ' + who(s.activity_by) : ''}</div>` : ''}</div>${canPlan ? '<span class="sub">›</span>' : ''}</div>`; }).join('')}
-      ${canPlan ? '' : '<div class="sub" style="margin-top:6px">담당은 관리자·설교자가 정해요.</div>'}</div>
+      </div>
     <div class="card"><h3>🙏 교사 기도제목 <span class="sub">서로 기도해요</span></h3>
       ${open.length ? open.map(prayRow).join('') : '<div class="empty">아직 올라온 기도제목이 없어요</div>'}
       ${done.length ? `<button class="link-btn" onclick="tpShowAll=!tpShowAll;viewTogether()">${tpShowAll ? '응답된 기도제목 접기' : `응답된 기도제목 ${done.length}개 보기`}</button>${tpShowAll ? done.map(prayRow).join('') : ''}` : ''}

@@ -62,7 +62,7 @@ const isClassKey = k => k.endsWith('_class');
 const classWho = cid => cid ? (myClassIds().includes(cid) ? `<b class="me-duty">${esc(className(cid))}</b>` : esc(className(cid))) : '<span class="sub">미정</span>';
 const dutyMine = s => !!s && (['prayer_by', 'activity_by'].some(k => s[k] === S.me.id) || ['special_class', 'offering_class'].some(k => s[k] && myClassIds().includes(s[k])));
 function sundayCard(day, s, label, full, after) {
-  const can = isAdmin() || isPreacher();
+  const can = true; // 예배 정보는 승인된 모든 선생님이 수정
   const fn = after === viewHome ? 'viewHome' : 'viewCal';
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const roles = s ? ROLES.map(([k, l]) => [l, isClassKey(k) ? classWho(s[k]) : who(s[k])]) : [];

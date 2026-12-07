@@ -5,6 +5,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', version: '', church: '', details: [] };
 
 const DUTIES = ['예배팀', '찬양팀', '섬김팀'];
+const SIGNUP_CLASSES = [[1, '사랑반'], [2, '4세반'], [3, '5세반'], [4, '6세반'], [5, '7세반']]; // 로그인 전에는 반 목록을 못 읽어서 고정 (서버가 id를 다시 검사)
 const DUTY_DESC = { '예배팀': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진' };
 const GENDER_TAG = g => g === '남' ? '<span class="tag boy">남</span>' : g === '여' ? '<span class="tag girl">여</span>' : '';
 const ROLE_LABEL = { admin: '관리자', teacher: '교사', preacher: '설교자' };
@@ -105,22 +106,37 @@ function renderAuth(mode = 'login') {
       ${mode === 'signup' ? '<input id="a-name" placeholder="이름 (예: 홍길동)">' : ''}
       <input id="a-email" type="email" placeholder="이메일" autocomplete="email">
       <input id="a-pw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}">
-      <button class="btn" style="width:100%" id="a-go">${mode === 'signup' ? '가입 신청' : '로그인'}</button>
+      ${mode === 'signup' ? `<input id="a-code" placeholder="가입 코드 (모르면 비워두세요)" autocomplete="off" autocapitalize="off" maxlength="20">
+      <div id="a-extra" class="stack" style="display:none">
+        <div class="sub">코드가 맞으면 바로 시작해요. 맡은 반과 사역을 골라주세요.</div>
+        <div><b>담당 반</b>${SIGNUP_CLASSES.map(([id, nm]) => `<div class="row" style="padding:4px 0"><label class="row grow"><input type="checkbox" class="a-cls" value="${id}" style="width:20px;height:20px">${nm}</label><select class="a-pos" data-id="${id}" style="width:90px" disabled><option>담임</option><option>보조</option></select></div>`).join('')}</div>
+        <div><b>사역</b>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="a-duty" value="${d}" style="width:20px;height:20px">${d}</label>`).join('')}</div>
+      </div>
+      <div class="sub" id="a-nocode">코드 없이 가입하면 관리자가 승인한 뒤 쓸 수 있어요.</div>` : ''}
+      <button class="btn" style="width:100%" id="a-go">${mode === 'signup' ? '가입하기' : '로그인'}</button>
       <button class="btn ghost" style="width:100%" id="a-switch">${mode === 'signup' ? '이미 계정이 있어요' : '처음이에요 (가입 신청)'}</button>
     </div>
     ${mode === 'login' ? `<div style="text-align:center"><button class="sub" style="text-decoration:underline;padding:8px" onclick="renderForgot()">비밀번호를 잊었어요</button>
       <div class="sub">가입한 이메일이 기억나지 않으면 부장 선생님(관리자)께 물어보세요.</div></div>` : ''}
     <div class="sub" style="text-align:center;margin-top:28px;font-size:12px">${esc(INFO.church)} · ${esc(INFO.version)}</div></div>`;
   document.getElementById('a-switch').onclick = () => renderAuth(mode === 'signup' ? 'login' : 'signup');
+  if (mode === 'signup') {
+    const codeEl = document.getElementById('a-code');
+    codeEl.oninput = () => { const on = !!codeEl.value.trim(); document.getElementById('a-extra').style.display = on ? '' : 'none'; document.getElementById('a-nocode').style.display = on ? 'none' : ''; };
+    document.querySelectorAll('.a-cls').forEach(cb => cb.onchange = () => { document.querySelector(`.a-pos[data-id="${cb.value}"]`).disabled = !cb.checked; });
+  }
   document.getElementById('a-go').onclick = async () => {
     const email = document.getElementById('a-email').value.trim();
     const password = document.getElementById('a-pw').value;
     if (mode === 'signup') {
       const name = document.getElementById('a-name').value.trim();
       if (!name) return toast('이름을 적어주세요');
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.origin } });
+      const code = document.getElementById('a-code').value.trim();
+      const classes = code ? [...document.querySelectorAll('.a-cls:checked')].map(cb => ({ id: +cb.value, position: document.querySelector(`.a-pos[data-id="${cb.value}"]`).value })) : [];
+      const duties = code ? [...document.querySelectorAll('.a-duty:checked')].map(cb => cb.value) : [];
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name, code, classes, duties }, emailRedirectTo: location.origin } });
       if (error) return toast(error.message);
-      if (!data.session) { $app.innerHTML = `<div class="auth"><div class="card"><h3>메일을 확인해 주세요</h3><p class="sub">${esc(email)}로 보낸 확인 링크를 누른 뒤 로그인하면 돼요. 그다음 관리자가 승인하면 사용할 수 있어요.</p><button class="btn" onclick="renderAuth()">로그인 화면으로</button></div></div>`; }
+      if (!data.session) { $app.innerHTML = `<div class="auth"><div class="card"><h3>메일을 확인해 주세요</h3><p class="sub">${esc(email)}로 보낸 확인 링크를 누른 뒤 로그인하면 돼요. 그다음 가입 코드가 맞으면 바로 쓸 수 있고, 아니면 관리자가 승인해야 해요.</p><button class="btn" onclick="renderAuth()">로그인 화면으로</button></div></div>`; }
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) toast(error.message.includes('Invalid') ? '이메일이나 비밀번호가 맞지 않아요' : error.message.includes('confirmed') ? '메일의 확인 링크를 먼저 눌러주세요' : error.message);
@@ -206,11 +222,11 @@ function openMy() {
       ${S.me.birth_month ? `<button class="sub" style="text-decoration:underline;text-align:left;padding:0" id="my-bd-clear">생일 지우기</button>` : ''}</div>
     <div class="card"><h3>내 정보</h3>
       <div class="list-item"><span class="grow sub">이메일</span><span>${esc(S.session.user.email)}</span></div>
-      ${S.me.title ? `<div class="list-item"><span class="grow sub">직분</span><span>${esc(S.me.title)}</span></div>` : ''}
+      ${S.me.title ? `<div class="list-item"><span class="grow sub">직책</span><span>${esc(S.me.title)}</span></div>` : ''}
       <div class="list-item"><span class="grow sub">역할</span><span>${ROLE_LABEL[S.me.role]}</span></div>
       <div class="list-item"><span class="grow sub">담당 반</span><span>${esc(cls || '없음')}</span></div>
       <div class="list-item"><span class="grow sub">사역</span><span>${esc(S.me.duties.join(', ') || '없음')}</span></div>
-      <div class="sub" style="margin-top:6px">직분·역할·반·사역은 관리자가 정해요.</div></div>
+      <div class="sub" style="margin-top:6px">직책·역할·반·사역은 관리자가 정해요.</div></div>
     <div class="card stack"><h3>비밀번호 변경</h3>
       <input id="my-pw1" type="password" placeholder="새 비밀번호 (6자 이상)" autocomplete="new-password">
       <input id="my-pw2" type="password" placeholder="한 번 더" autocomplete="new-password">
