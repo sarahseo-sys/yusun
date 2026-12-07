@@ -44,6 +44,7 @@ const childById = id => S.children.find(c => c.id === id);
 const canEditChild = id => { const c = childById(id); return c && canEditClass(c.class_id); };
 const className = id => S.classes.find(c => c.id === id)?.name || '';
 const teacherName = id => S.teachers.find(t => t.id === id)?.name || '';
+const titleTag = t => t?.title ? `<span class="tag gold">${esc(t.title)}</span>` : '';
 const safetyOf = id => S.safety.filter(s => s.child_id === id);
 
 // ---------- 시작 ----------
@@ -188,7 +189,7 @@ function avatarText(name) {
 }
 function topbar(title, right = '') {
   const cls = myClassIds().map(className).join('·');
-  return `<header class="top"><div class="grow"><h1>${title}</h1><div class="sub">${esc(S.me.name)} 선생님 · ${ROLE_LABEL[S.me.role]}${cls ? ' · ' + cls : ''}${S.me.duties.length ? ' · ' + S.me.duties.join('·') : ''}</div></div>
+  return `<header class="top"><div class="grow"><h1>${title}</h1><div class="sub">${esc(S.me.name)}${S.me.title ? ' ' + esc(S.me.title) : ''} 선생님 · ${ROLE_LABEL[S.me.role]}${cls ? ' · ' + cls : ''}${S.me.duties.length ? ' · ' + S.me.duties.join('·') : ''}</div></div>
     <div class="row">${right}<button class="me-btn" onclick="openMy()" aria-label="마이페이지">${esc(avatarText(S.me.name))}</button></div></header>`;
 }
 
@@ -205,10 +206,11 @@ function openMy() {
       ${S.me.birth_month ? `<button class="sub" style="text-decoration:underline;text-align:left;padding:0" id="my-bd-clear">생일 지우기</button>` : ''}</div>
     <div class="card"><h3>내 정보</h3>
       <div class="list-item"><span class="grow sub">이메일</span><span>${esc(S.session.user.email)}</span></div>
+      ${S.me.title ? `<div class="list-item"><span class="grow sub">직분</span><span>${esc(S.me.title)}</span></div>` : ''}
       <div class="list-item"><span class="grow sub">역할</span><span>${ROLE_LABEL[S.me.role]}</span></div>
       <div class="list-item"><span class="grow sub">담당 반</span><span>${esc(cls || '없음')}</span></div>
       <div class="list-item"><span class="grow sub">사역</span><span>${esc(S.me.duties.join(', ') || '없음')}</span></div>
-      <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정해요.</div></div>
+      <div class="sub" style="margin-top:6px">직분·역할·반·사역은 관리자가 정해요.</div></div>
     <div class="card stack"><h3>비밀번호 변경</h3>
       <input id="my-pw1" type="password" placeholder="새 비밀번호 (6자 이상)" autocomplete="new-password">
       <input id="my-pw2" type="password" placeholder="한 번 더" autocomplete="new-password">

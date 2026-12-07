@@ -19,7 +19,7 @@ async function viewAdmin() {
     <div class="card"><h3>교사 역할·반 배정</h3>
       ${S.teachers.filter(t => t.approved).map(t => {
         const cls = S.tclasses.filter(y => y.teacher_id === t.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
-        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span><span class="tag">${ROLE_LABEL[t.role]}</span><div class="sub">${esc(cls || '반 없음')}${t.duties.length ? ' · ' + esc(t.duties.join(', ')) : ''}</div></div><span class="sub">›</span></div>`;
+        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span><div class="sub">${esc(cls || '반 없음')}${t.duties.length ? ' · ' + esc(t.duties.join(', ')) : ''}</div></div><span class="sub">›</span></div>`;
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
       ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}<button class="link-btn" style="margin-top:8px" onclick="openTalentStats()">🏆 반별 순위·아이별 현황 보기 ›</button></div>
@@ -58,6 +58,7 @@ function openTeacher(id, approving = false) {
   const t = S.teachers.find(x => x.id === id);
   const tc = S.tclasses.filter(y => y.teacher_id === id);
   modal(`${esc(t.name)} 선생님`, `<div class="card stack"><h3>이름</h3><input id="tt-name" value="${esc(t.name)}" maxlength="20">
+      <label class="sub">직분 (선택) <input id="tt-title" list="tt-titles" value="${esc(t.title)}" maxlength="10" placeholder="예: 부장, 총무, 서기"></label><datalist id="tt-titles">${['부장', '총무', '서기', '회계', '교사'].map(x => `<option value="${x}">`).join('')}</datalist>
       <div class="row between"><span class="sub" id="tt-email">가입 이메일: 확인하려면 누르세요</span><button class="btn ghost sm" id="tt-email-btn">이메일 확인</button></div></div>
     <div class="card stack"><h3>역할</h3>
       <select id="tt-role">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${t.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -74,7 +75,7 @@ function openTeacher(id, approving = false) {
   };
   document.getElementById('tt-save').onclick = async () => {
     const duties = [...document.querySelectorAll('.tt-duty:checked')].map(x => x.value);
-    await q(sb.from('teachers').update({ name: val('tt-name') || t.name, role: val('tt-role'), duties, ...(approving ? { approved: true } : {}) }).eq('id', id));
+    await q(sb.from('teachers').update({ name: val('tt-name') || t.name, title: val('tt-title').trim() || null, role: val('tt-role'), duties, ...(approving ? { approved: true } : {}) }).eq('id', id));
     await q(sb.from('teacher_classes').delete().eq('teacher_id', id));
     const rows = [...document.querySelectorAll('.tt-cls')].filter(s => s.value).map(s => ({ teacher_id: id, class_id: +s.dataset.cid, position: s.value }));
     if (rows.length) await q(sb.from('teacher_classes').insert(rows));
