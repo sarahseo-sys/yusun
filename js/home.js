@@ -1,3 +1,4 @@
+var ABSENCE_FROM = '2026-12-06'; // 연속 결석은 이 날 예배부터 센다
 // ---------- 홈 ----------
 async function viewHome() {
   const sun = nextSunday();
@@ -18,9 +19,9 @@ async function viewHome() {
   const tasksShown = allTasks.filter(t => !t.done && (!t.due || t.due <= sun || (t.start && t.start <= sun)) && mineOrAll(t)).slice(0, 12);
   const tasksDone = allTasks.filter(t => t.done && mineOrAll(t)).sort((a, b) => (b.done_at || '').localeCompare(a.done_at || ''));
 
-  // 최근 2번의 기록된 주일 모두 출석하지 않은 아이
+  // 최근 2번의 기록된 주일 모두 출석하지 않은 아이 (2026-12-06 예배부터 센다: 그 전 기록은 제외)
   const att = recentAtt.data || [];
-  const days = [...new Set(att.map(a => a.sunday))].sort().slice(-2);
+  const days = [...new Set(att.map(a => a.sunday))].filter(d => d >= ABSENCE_FROM).sort().slice(-2);
   let absent = [];
   if (days.length === 2) absent = S.children.filter(c => !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present'));
   // 결석이 시작된 주일 이후의 연락 기록
