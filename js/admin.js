@@ -30,6 +30,9 @@ async function viewAdmin() {
     <div class="card"><h3>이번 달 반별 출석률</h3>
       ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}<button class="link-btn" style="margin-top:8px" onclick="openTalentStats()">🏆 반별 순위·아이별 현황 보기 ›</button></div>
     <div class="card row between"><div><h3 style="margin:0">반 편성·진급</h3><div class="sub">새해에 한 반씩 올리거나 아이 반을 옮겨요</div></div><button class="btn ghost sm" onclick="openPromote()">열기</button></div>
+    <div class="card row between"><div><h3 style="margin:0">빠진 아이 <span class="sub" id="gone-n"></span></h3><div class="sub">명단에서 뺀 아이를 보고 다시 넣어요</div></div><button class="btn ghost sm" onclick="openGone()">열기</button></div>
+    <div class="card row between"><div><h3 style="margin:0">월간 보고</h3><div class="sub">한 달 출석 요약과 6개월 추이, 엑셀로 받기</div></div><button class="btn ghost sm" style="flex:none" onclick="openMonthly()">열기</button></div>
+    <div class="card row between"><div><h3 style="margin:0">변경 기록</h3><div class="sub">누가 언제 무엇을 바꿨는지 1년 동안 남아요</div></div><button class="btn ghost sm" style="flex:none" onclick="openChangeLog()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">달란트 항목</h3><div class="sub">선생님들도 '+달란트' 창에서 항목을 만들 수 있어요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openItemManager()">항목 관리</button></div>
     <div class="card"><h3>백업</h3><div class="sub" style="margin-bottom:8px">무료 플랜은 자동 백업이 없어요. 한 달에 한 번 내려받아 두세요.</div>
       <button class="btn" style="width:100%" onclick="backup()">전체 데이터 엑셀로 내려받기</button></div>`;
@@ -171,3 +174,51 @@ async function backup() {
   add('보호자', gd.map(g => ({ 아이: kidName(g.child_id), 관계: g.relation, 이름: g.name, 직분: g.title, 메모: g.memo })));
   XLSX.writeFile(wb, `유치부_백업_${ymd(new Date())}.xlsx`);
 }
+
+// 명단에서 빠진 아이 보기·되살리기 (관리 탭, 관리자만)
+async function goneKids() {
+  const { data } = await sb.from('children').select('id,name,class_id').eq('active', false).order('name');
+  return data || [];
+}
+const viewAdminGoneBase = viewAdmin;
+viewAdmin = async function () {
+  await viewAdminGoneBase();
+  if (S.tab !== 'admin') return;
+  const n = (await goneKids()).length, el = document.getElementById('gone-n');
+  if (el) el.textContent = n ? `${n}명` : '';
+};
+async function openGone() {
+  const ks = await goneKids();
+  modal('빠진 아이', ks.length ? `<div class="card"><div class="sub" style="margin-bottom:6px">되살리면 마지막에 있던 반으로 돌아가고, 출석·달란트 기록도 그대로 보여요.</div>${ks.map(k => `<div class="list-item"><div class="grow"><span class="name">${esc(k.name)}</span> <span class="tag">${esc(className(k.class_id))}</span></div><button class="btn ghost sm" style="flex:none" data-revive="${k.id}" data-name="${esc(k.name)}">되살리기</button></div>`).join('')}</div>` : '<div class="card"><div class="empty">빠진 아이가 없어요</div></div>');
+  document.querySelectorAll('[data-revive]').forEach(b => b.onclick = async () => {
+    if (!await askDelete(`${b.dataset.name} 아이를 다시 명단에 넣을까요?`, '마지막에 있던 반으로 돌아가요.', '되살리기')) return;
+    await q(sb.from('children').update({ active: true }).eq('id', b.dataset.revive), '명단에 다시 넣었어요');
+    await loadCore(); closeModal(true); viewAdmin();
+  });
+}
+
+// 변경 기록 (관리자만): 종류·선생님으로 걸러 보기. 기록은 서버 트리거가 자동으로 남겨요
+const LOG_KIND = { child: '아이 정보', safety: '안전 메모', move: '반 이동', gone: '빼기·되살리기', att: '출석', notice: '공지' };
+let logFilter = { kind: '', who: '' };
+async function openChangeLog() {
+  const { data, error } = await sb.from('change_log').select('id,at,actor_name,kind,summary').order('at', { ascending: false }).limit(300);
+  if (error) return toast('기록을 불러오지 못했어요');
+  const rows = data || [], names = [...new Set(rows.map(r => r.actor_name).filter(Boolean))];
+  const list = rows.filter(r => (!logFilter.kind || r.kind === logFilter.kind) && (!logFilter.who || r.actor_name === logFilter.who));
+  const dt = a => { const d = new Date(a); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  modal('변경 기록', `<div class="card"><div class="chips pick"><button class="chip ${logFilter.kind ? '' : 'on'}" data-k="">전체</button>${Object.entries(LOG_KIND).map(([k, l]) => `<button class="chip ${logFilter.kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+    <select id="log-who" style="margin-top:8px"><option value="">모든 선생님</option>${names.map(n => `<option ${logFilter.who === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <div class="sub" style="margin:6px 0">최근 300건까지 보여요. 안전 메모는 내용 없이 '수정했다'만 남아요.</div>
+    ${list.length ? list.map(r => `<div class="list-item"><div class="grow">${esc(r.summary)}<div class="sub">${dt(r.at)} · ${esc(r.actor_name || '알 수 없음')}</div></div></div>`).join('') : '<div class="empty">기록이 없어요</div>'}</div>`);
+  document.querySelectorAll('#modal [data-k]').forEach(b => b.onclick = () => { logFilter.kind = b.dataset.k; openChangeLog(); });
+  document.getElementById('log-who').onchange = e => { logFilter.who = e.target.value; openChangeLog(); };
+}
+// 아이 카드 맨 아래 '마지막 수정' 한 줄 (이름·시각만, 모든 선생님)
+const openChildLastBase = openChild;
+openChild = async function (id) {
+  await openChildLastBase(id);
+  const m = document.querySelector('#modal .modal'); if (!m) return;
+  const { data } = await sb.rpc('last_change', { p_target: id });
+  const r = Array.isArray(data) ? data[0] : data;
+  if (r && r.at && document.querySelector('#modal .modal') === m) { const d = new Date(r.at); m.insertAdjacentHTML('beforeend', `<div class="sub" style="text-align:center;margin:8px 0">마지막 수정 ${esc(r.actor_name || '')} · ${d.getMonth() + 1}/${d.getDate()}</div>`); }
+};

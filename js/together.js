@@ -24,7 +24,7 @@ async function viewTogether() {
     const mine = p.teacher_id === S.me.id, can = mine || isAdmin();
     return `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${mine ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent);flex:none" onchange="tpToggle('${p.id}', this.checked)">
       <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${esc(teacherName(p.teacher_id))} T · ${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div>
-      ${can ? `<button class="x ed" title="수정" onclick="tpEdit('${p.id}')">✎</button><button class="x" style="font-size:16px" onclick="tpDel('${p.id}')">×</button>` : ''}</div>`;
+      ${can ? `${moreBtn(`tpEdit('${p.id}')`, `tpDel('${p.id}')`)}` : ''}</div>`;
   };
   S.tprays = prays;
   view().innerHTML = topbar('교사 공간') + `
@@ -40,13 +40,13 @@ async function viewTogether() {
       ${open.length ? open.map(prayRow).join('') : '<div class="empty">아직 올라온 기도제목이 없어요</div>'}
       ${done.length ? `<button class="link-btn" onclick="tpShowAll=!tpShowAll;viewTogether()">${tpShowAll ? '응답된 기도제목 접기' : `응답된 기도제목 ${done.length}개 보기`}</button>${tpShowAll ? done.map(prayRow).join('') : ''}` : ''}
       <div class="row" style="margin-top:8px"><input id="tp-new" class="grow" placeholder="내 기도제목 나누기" maxlength="300"><button class="btn sm" onclick="tpAdd()">올리기</button></div></div>
-    <div id="push-slot"></div>
     <div class="card"><h3>👩‍🏫 선생님 ${approved.length}명</h3>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
       return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${titleTag(x)}${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
         ${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).length ? `<div class="sub">${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></div>`;
     }).join('')}
-      <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div></div>`;
+      <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div></div>
+    <div id="push-slot"></div>`;
 }
 async function tpAdd() {
   const content = val('tp-new'); if (!content) return toast('기도제목을 적어주세요');
@@ -78,7 +78,16 @@ async function viewCal() {
   S.sundays = su.data || [];
   const { data: t } = await sb.from('tasks').select('*').order('done').order('due', { nullsFirst: false }).limit(60);
   S.tasks = fresh(t || []);
-  view().innerHTML = topbar('일정') + calendarCard() + taskCard();
+  const today = ymd(new Date());
+  const { data: up } = await sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).order('day').limit(3);
+  S.upcoming = up || [];
+  view().innerHTML = topbar('일정') + calendarCard() + upcomingCard() + taskCard();
+}
+// 다가오는 일정 3개: 달력을 넘기지 않아도 바로 보여요. 누르면 그날로 달력이 이동해요
+function upcomingCard() {
+  const list = S.upcoming || [], today = ymd(new Date());
+  return `<div class="card"><h3>📌 다가오는 일정</h3>${list.length ? list.map(e => { const d = e.day < today ? today : e.day;
+    return `<div class="list-item" style="cursor:pointer" onclick="S.calDay='${d}';S.calMonth='${d.slice(0, 7)}';viewCal();window.scrollTo(0,0)"><div class="grow"><span class="name">${esc(e.title)}</span><div class="sub">${fmtDate(e.day)}${e.end_day && e.end_day !== e.day ? ' ~ ' + fmtDate(e.end_day) : ''}</div></div><span class="sub">›</span></div>`; }).join('') : '<div class="empty">다가오는 일정이 없어요</div>'}</div>`;
 }
 // 준비할 일 전체 목록 (홈에는 이번 주 것만 보임)
 function taskCard() {
@@ -119,7 +128,7 @@ function calendarCard() {
     <div class="cal" style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd" style="${i === 0 ? 'color:var(--warn)' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="row between" style="margin-top:10px"><span class="name">${fmtDate(S.calDay)}</span><button class="btn sm" onclick="openEvent('${S.calDay}')">+ 일정</button></div>
     ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
-      ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `<button class="x ed" title="수정" onclick="openEvent('${it.e.day}','${it.e.id}')">✎</button><button class="x" style="font-size:16px" onclick="delEvent('${it.e.id}')">×</button>` : ''}</div>`).join('') : ''}
+      ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `${moreBtn(`openEvent('${it.e.day}','${it.e.id}')`, `delEvent('${it.e.id}')`)}` : ''}</div>`).join('') : ''}
     ${sel.length ? '' : '<div class="empty">이날은 일정이 없어요</div>'}
     <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div>
     ${noDay.length ? `<div class="sub" style="margin-top:6px">${m}월 생일(날짜 미입력): ${noDay.map(c => esc(c.name)).join(', ')}</div>` : ''}</div>

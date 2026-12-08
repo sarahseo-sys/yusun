@@ -85,7 +85,7 @@ async function fetchNoticeBoard() {
 const noticeRow = x => {
   const unread = x.created_by !== S.me.id && !noticeReadSet.has(x.id);
   const cm = noticeCount[x.id] ? ` · 💬 ${noticeCount[x.id]}` : '';
-  return `<div class="list-item" onclick="openNoticeView('${x.id}')"><div class="grow"><div class="name">${unread ? '<span class="new-dot">●</span> ' : ''}${esc(x.title)}</div><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}${cm}</div></div><span class="sub">›</span></div>`;
+  return `<div class="list-item" onclick="openNoticeView('${x.id}')"><div class="grow"><div class="name">${unread ? '' : ''}${esc(x.title)}${unread ? ' <span class="tag ok" style="font-size:11px">새 글</span>' : ''}</div><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}${cm}</div></div><span class="sub">›</span></div>`;
 };
 const viewHomeNoticeBase = viewHome;
 viewHome = async function () {
@@ -94,10 +94,11 @@ viewHome = async function () {
   await fetchNoticeBoard();
   if (S.tab !== 'home') return;
   document.getElementById('notice-card')?.remove();
-  const anchor = [...view().querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent.includes('🧺'));
+  const anchor = document.getElementById('fold-card');
   if (!anchor) return;
   const el = document.createElement('div'); el.className = 'card'; el.id = 'notice-card';
-  const shown = noticeRows.slice(0, 4);
+  const isNew = x => x.created_by !== S.me.id && !noticeReadSet.has(x.id);
+  const shown = [...noticeRows.filter(isNew), ...noticeRows.filter(x => !isNew(x))].slice(0, 3);
   el.innerHTML = `<div class="row between"><h3>📢 공지·나눔</h3><button class="btn ghost sm" id="nc-new">+ 쓰기</button></div>
     ${shown.length ? shown.map(noticeRow).join('') : '<div class="empty">아직 공지가 없어요. 예배 준비물이나 진행 상황을 나눠 보세요.</div>'}
     ${noticeRows.length > shown.length ? '<button class="cancel-link" id="nc-more">지난 공지 모두 보기 ›</button>' : ''}`;
@@ -111,30 +112,39 @@ function openNoticeList() {
 async function openNoticeView(id) {
   const x = noticeRows.find(n => n.id === id) || S.notices.find(n => n.id === id);
   if (!x) return;
-  const { data } = await sb.from('notice_comments').select('*').eq('notice_id', id).order('created_at');
+  const mineOrAdmin = canEditNotice(x);
+  const [{ data }, rd] = await Promise.all([
+    sb.from('notice_comments').select('*').eq('notice_id', id).order('created_at'),
+    mineOrAdmin ? sb.from('notice_reads').select('teacher_id').eq('notice_id', id) : Promise.resolve({ data: [] }),
+  ]);
   const cs = data || [];
+  const readerIds = new Set((rd.data || []).map(r => r.teacher_id)); readerIds.add(x.created_by);
+  const everyone = S.teachers.filter(t => t.approved), seen = everyone.filter(t => readerIds.has(t.id));
   noticeCount[id] = cs.length;
   if (x.created_by !== S.me.id && !noticeReadSet.has(id)) { noticeReadSet.add(id); sb.from('notice_reads').insert({ notice_id: id, teacher_id: S.me.id }).then(() => {}); }
-  const draw = list => list.length ? list.map(c => `<div class="list-item"><div class="grow"><div class="sub"><b>${esc(teacherName(c.author_id))} T</b> · ${fmtTime(c.created_at)}</div><div style="white-space:pre-wrap">${esc(c.body)}</div></div>${c.author_id === S.me.id || isAdmin() ? `<button class="cancel-link" data-cdel="${c.id}">삭제</button>` : ''}</div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>';
+  const draw = list => list.length ? list.map(c => `<div class="list-item"><div class="grow"><div class="sub"><b>${esc(teacherName(c.author_id))} T</b> · ${fmtTime(c.created_at)}</div><div style="white-space:pre-wrap">${esc(c.body)}</div></div>${c.author_id === S.me.id || isAdmin() ? moreBtn('', `delNoticeComment('${c.id}')`) : ''}</div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>';
   modal(esc(x.title), `<div class="card"><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}</div><div style="white-space:pre-wrap;margin-top:8px">${esc(x.body || '')}</div>
+      ${mineOrAdmin ? `<button class="link-btn" id="nv-reads" style="margin-top:8px">확인 ${seen.length}/${everyone.length}명 ›</button>` : ''}
       ${canEditNotice(x) ? '<div class="grid2" style="margin-top:12px"><button class="btn ghost sm" id="nv-edit">수정</button><button class="btn warn sm" id="nv-del">삭제</button></div>' : ''}</div>
     <div class="card"><h3>댓글 <span id="nv-n">${cs.length}</span></h3><div id="nv-list">${draw(cs)}</div>
       <div class="row" style="gap:8px;margin-top:10px"><input id="nv-in" placeholder="댓글을 남겨요" maxlength="1000" style="flex:1"><button class="btn sm" id="nv-send" style="flex:none">등록</button></div></div>`, () => refreshHere());
   const reload = async () => {
     const r = await sb.from('notice_comments').select('*').eq('notice_id', id).order('created_at');
     const l = r.data || []; noticeCount[id] = l.length;
-    document.getElementById('nv-list').innerHTML = draw(l); document.getElementById('nv-n').textContent = l.length; bindDel();
+    document.getElementById('nv-list').innerHTML = draw(l); document.getElementById('nv-n').textContent = l.length;
   };
-  const bindDel = () => document.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+  window.delNoticeComment = async cid => {
     if (!await askDelete('댓글을 삭제할까요?', '')) return;
-    await q(sb.from('notice_comments').delete().eq('id', b.dataset.cdel), '삭제했어요'); reload();
-  });
-  bindDel();
+    await q(sb.from('notice_comments').delete().eq('id', cid), '삭제했어요'); reload();
+  };
   document.getElementById('nv-send').onclick = async () => {
     const body = val('nv-in'); if (!body) return toast('내용을 적어주세요');
     await q(sb.from('notice_comments').insert({ notice_id: id, author_id: S.me.id, body }));
     document.getElementById('nv-in').value = ''; reload();
   };
+  const rb = document.getElementById('nv-reads');
+  if (rb) rb.onclick = () => { const no = everyone.filter(t => !readerIds.has(t.id)); const chip = (t, w) => `<span class="tag${w ? ' warn' : ''}" style="font-size:13px;padding:4px 10px;margin:2px">${esc(t.name)}</span>`;
+    modal('공지 확인 현황', `<div class="card"><h3>아직 확인 안 한 선생님 ${no.length}</h3>${no.length ? no.map(t => chip(t, true)).join('') : '<div class="empty">모두 확인했어요</div>'}</div><div class="card"><h3>확인한 선생님 ${seen.length}</h3>${seen.map(t => chip(t)).join('')}</div>`); };
   const ed = document.getElementById('nv-edit'); if (ed) ed.onclick = () => openNotice(id);
   const del = document.getElementById('nv-del');
   if (del) del.onclick = async () => {

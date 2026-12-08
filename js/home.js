@@ -50,17 +50,35 @@ async function viewHome() {
     ${pendingBanner}
     ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
     ${sundayCard(next, plan(next), '다음 주일', isSun ? false : true, viewHome)}
-    <div class="card"><div class="row between"><h3>🧺 이번 주 준비</h3><button class="btn ghost sm" onclick="openTask(viewHome)">+ 추가</button></div>
-      ${tasksShown.length ? tasksShown.map(t => taskRow(t, viewHome)).join('') : '<div class="empty">남은 준비가 없어요</div>'}
-      ${tasksDone.length ? `<div class="sub" style="margin:12px 0 0;font-weight:600">✔ 완료 (1주일 뒤 자동 삭제)</div>${tasksDone.map(t => taskRow(t, viewHome)).join('')}` : ''}
-    </div>
-    ${absent.length ? `<div class="card"><h3>💌 2주 연속 결석</h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => { const k = contactOf(c.id); return `<div class="list-item"><div class="grow" onclick="openChild('${c.id}')"><span class="name">${esc(c.name)}</span> <span class="tag">${esc(className(c.class_id))}</span>
-        ${k ? `<div class="sub">✔ ${fmtTime(k.created_at)} ${esc(teacherName(k.created_by))} T 연락${k.memo ? ' · ' + esc(k.memo) : ''}</div>` : '<div class="sub">아직 아무도 연락하지 않았어요</div>'}</div>
+    ${(() => {
+      // 내 할 일: 나에게 맡겨졌거나 내 사역(또는 전체)에 걸린 준비 + 이번 주일 내 담당
+      const mine = t => t.assignee === S.me.id || (!t.assignee && (!t.duty || myDuties.includes(t.duty)));
+      const myTasks = allTasks.filter(t => !t.done && (!t.due || t.due <= sun || (t.start && t.start <= sun)) && mine(t)).slice(0, 12);
+      const sp = plan(sun) || {}, md = `${+sun.slice(5, 7)}/${+sun.slice(8, 10)}`;
+      const oc = sp.offering_class || sp.special_class;
+      const duties = [
+        sp.prayer_by === S.me.id ? `🙏 주일 기도 담당` : '',
+        oc && myClassIds().includes(oc) ? `🎵 특송·헌금 (${esc(className(oc))})` : '',
+        sp.activity_by === S.me.id ? `✂ 예배 후 활동${sp.activity ? ' · ' + esc(sp.activity) : ''}` : '',
+      ].filter(Boolean).map(x => `<div class="list-item"><span class="grow">${x}</span><span class="sub">${md}</span></div>`).join('');
+      const n = myTasks.length + (duties ? duties.split('list-item').length - 1 : 0);
+      if (!n) return '';
+      return `<div class="card my-todo" id="my-todo"><div class="row between"><h3>✅ 이번 주 내 할 일 ${n ? `<span class="tag ok">${n}</span>` : ''}</h3><button class="btn ghost sm" onclick="openTask(viewHome)">+ 추가</button></div>
+        ${duties}${myTasks.map(t => taskRow(t, viewHome)).join('')}
+        <button class="cancel-link" style="margin-top:8px" onclick="S.tab='cal';render()">전체 준비 목록 보기 ›</button></div>`;
+    })()}
+    ${absent.length ? `<div class="card absent-card"><h3>💌 2주 연속 결석 <span class="tag warn">${absent.length}명</span></h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => { const k = contactOf(c.id); return `<div class="list-item"><div class="grow" onclick="openChild('${c.id}')"><span class="name">${esc(c.name)}</span> <span class="tag">${esc(className(c.class_id))}</span>
+        ${k ? `<div class="sub">✔ ${fmtTime(k.created_at)} ${esc(teacherName(k.created_by))} T ${k.method ? esc(k.method) : '연락'}${k.memo ? ' · ' + esc(k.memo) : ''}</div>` : '<div class="sub">아직 아무도 연락하지 않았어요</div>'}</div>
         ${k ? (k.created_by === S.me.id || isAdmin() ? `<button class="cancel-link" onclick="undoContact('${k.id}')">취소</button>` : '') : `<button class="btn ghost sm" style="flex:none" onclick="markContact('${c.id}')">연락함</button>`}</div>`; }).join('')}</div>` : ''}
-    ${bdays.length ? `<div class="card"><h3>🎂 생일 (${month}월·${nextMonth}월)</h3>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월${g.m === month ? ' · 이번 달' : ' · 다음 달'}</div>
+    <div class="card fold-card" id="fold-card">
+      <details id="fold-task"><summary class="row between" onclick="event.preventDefault();S.tab='cal';render()"><span>🧺 준비할 일 전체</span><span class="sub">${allTasks.filter(t => !t.done).length}건 ›</span></summary></details>
+      <details id="fold-pray" hidden><summary class="row between"><span>🙏 반별 기도제목</span><span class="sub" id="fold-pray-n"></span></summary></details>
+      ${bdays.length ? `<details id="fold-bday"><summary class="row between"><span>🎂 ${month}월·${nextMonth}월 생일</span><span class="sub">${bdays.reduce((n, g) => n + g.kids.length + g.ts.length, 0)}명 ›</span></summary>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월${g.m === month ? ' · 이번 달' : ' · 다음 달'}</div>
       ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${t.birth_month}/${t.birth_day}</span>`).join('')}
-      ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</div>` : ''}
+      ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</details>` : ''}
+    </div>
   `;
+  keepOpenDay = null;
   checkNoticePopup();
 }
 
@@ -70,6 +88,7 @@ const ROLES = [['prayer_by', '기도'], ['offering_class', '특송·헌금']]; /
 const isClassKey = k => k.endsWith('_class');
 const classWho = cid => cid ? (myClassIds().includes(cid) ? `<b class="me-duty">${esc(className(cid))}</b>` : esc(className(cid))) : '<span class="sub">미정</span>';
 const dutyMine = s => !!s && (['prayer_by', 'activity_by'].some(k => s[k] === S.me.id) || ['special_class', 'offering_class'].some(k => s[k] && myClassIds().includes(s[k])));
+let keepOpenDay = null; // 저장 후 다시 그릴 때 펼쳐 둘 주일
 const sunMap = {}; // 화면에 그려진 주일 정보 (칸을 눌러 수정할 때 현재 값을 찾는 용도)
 function sundayCard(day, s, label, full, after) {
   sunMap[day] = s || {};
@@ -80,12 +99,12 @@ function sundayCard(day, s, label, full, after) {
   const valOf = (k) => isClassKey(k) ? classWho(s?.[k] || (k === 'offering_class' ? s?.special_class : null)) : who(s?.[k]);
   const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><div class="sub">${l}</div><div>${btn(valOf(k))}</div></button>`).join('');
   const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
+  const sup = `<div class="act-row"><span class="sub">준비물</span><button class="act-cell grow" onclick="editSupplies('${day}','${fn}')">${s?.supplies ? esc(s.supplies) : '<span class="undecided">미정</span>'}</button></div>`;
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
-      ${full && s.memory_verse ? `<div class="verse">핵심구절 · ${esc(s.memory_verse)}</div>` : ''}
-      ${full && s.summary ? `<p style="white-space:pre-wrap;margin:8px 0 0;font-size:14px">${esc(s.summary)}</p>` : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
-    <div class="roles">${roles}</div>${act}<div id="rp-${day}"></div></div>`;
+      ${full && s.memory_verse ? `<div class="verse">핵심구절 · ${esc(s.memory_verse)}</div>` : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
+    <div class="roles">${roles}</div>${act}${sup}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
 // 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
 const PICK_LABEL = { prayer_by: '기도', offering_class: '특송·헌금 (같은 반이 함께)', activity_by: '활동 담당' };
@@ -106,14 +125,14 @@ async function saveSundayFields(day, fields, fn) {
   await q(sb.from('sundays').upsert(row), '저장했어요');
   window[fn]();
 }
-function setRole(day, key, v, fn) { saveSundayFields(day, { [key]: v === '' ? null : (isClassKey(key) ? +v : v) }, fn); }
+function setRole(day, key, v, fn) { keepOpenDay = day; saveSundayFields(day, { [key]: v === '' ? null : (isClassKey(key) ? +v : v) }, fn); }
 function editActivity(day, fn) {
   const box = document.getElementById('rp-' + day); if (!box) return;
   if (box.dataset.key === 'activity') { box.innerHTML = ''; box.dataset.key = ''; return; }
   box.dataset.key = 'activity';
   box.innerHTML = `<div class="pick-panel"><div class="row"><input id="ra-${day}" class="grow" maxlength="60" placeholder="예: 성탄 카드 만들기" value="${esc((sunMap[day] || {}).activity || '')}"><button class="btn sm" id="ra-ok-${day}">확인</button></div></div>`;
   const inp = document.getElementById('ra-' + day); inp.focus();
-  const save = () => saveSundayFields(day, { activity: inp.value.trim() || null }, fn);
+  const save = () => (keepOpenDay = day, saveSundayFields(day, { activity: inp.value.trim() || null }, fn));
   document.getElementById('ra-ok-' + day).onclick = save;
   inp.onkeydown = e => { if (e.key === 'Enter') save(); };
 }
@@ -133,12 +152,11 @@ async function openSermon(sun, after = viewHome, mode = 'all') {
     <h3 style="margin:4px 0 0">설교</h3>
     <input id="sm-title" placeholder="설교 제목" value="${esc(s.title)}">
     <input id="sm-scr" placeholder="본문 (예: 마가복음 10:13-16)" value="${esc(s.scripture)}">
-    <input id="sm-verse" placeholder="핵심구절" value="${esc(s.memory_verse)}">
-    <textarea id="sm-sum" placeholder="설교 요약, 반별 활동에 참고할 내용">${esc(s.summary)}</textarea>${dutyPart}
+    <input id="sm-verse" placeholder="핵심구절" value="${esc(s.memory_verse)}">${dutyPart}
     <button class="btn" style="width:100%" id="sm-save">저장</button></div>`);
   document.getElementById('sm-save').onclick = async () => {
     // 바뀐 칸만 저장해요 (다른 선생님이 그 사이에 바꾼 칸을 덮어쓰지 않도록)
-    const cur = { title: val('sm-title'), scripture: val('sm-scr'), memory_verse: val('sm-verse'), summary: val('sm-sum') };
+    const cur = { title: val('sm-title'), scripture: val('sm-scr'), memory_verse: val('sm-verse') };
     if (mode !== 'sermon') {
       cur.activity = val('sm-activity'); cur.prayer_by = val('sm-prayer_by'); cur.activity_by = val('sm-activity_by'); cur.offering_class = val('sm-offering_class');
     }
@@ -149,6 +167,16 @@ async function openSermon(sun, after = viewHome, mode = 'all') {
     closeModal(true);
     await saveSundayFields(sun, fields, fnName);
   };
+}
+function editSupplies(day, fn) {
+  const box = document.getElementById('rp-' + day); if (!box) return;
+  if (box.dataset.key === 'supplies') { box.innerHTML = ''; box.dataset.key = ''; return; }
+  box.dataset.key = 'supplies';
+  box.innerHTML = `<div class="pick-panel"><div class="row"><input id="rs-${day}" class="grow" maxlength="300" placeholder="예: 색종이, 풀, 가위" value="${esc((sunMap[day] || {}).supplies || '')}"><button class="btn sm" id="rs-ok-${day}">확인</button></div></div>`;
+  const inp = document.getElementById('rs-' + day); inp.focus();
+  const save = () => (keepOpenDay = day, saveSundayFields(day, { supplies: inp.value.trim() || null }, fn));
+  document.getElementById('rs-ok-' + day).onclick = save;
+  inp.onkeydown = e => { if (e.key === 'Enter') save(); };
 }
 async function doneTask(id, done) { await q(sb.from('tasks').update({ done, done_by: done ? S.me.id : null }).eq('id', id), done ? '완료! 아래 완료 목록으로 옮겼어요' : '다시 할 일로 돌렸어요'); }
 // 완료 후 7일 지난 항목은 화면에서도 숨김 (서버에서 매일 자동 삭제)
@@ -168,9 +196,9 @@ function taskRow(t, after) {
 
 // 2주 연속 결석 아이: 누가 연락했는지 남겨서 겹치거나 빠지지 않게
 async function markContact(childId) {
-  const v = await askForm(`${childById(childId)?.name} 연락 기록`, [{ id: 'memo', label: '메모 (선택)', placeholder: '예: 감기로 쉬는 중, 다음 주 온대요' }], '연락함으로 표시');
+  const v = await askForm(`${childById(childId)?.name} 연락 기록`, [{ id: 'method', type: 'select', label: '연락 방법', options: ['전화', '문자', '방문', '연락 안 됨'], value: '전화' }, { id: 'memo', label: '메모 (선택)', placeholder: '예: 감기로 쉬는 중, 다음 주 온대요' }], '연락함으로 표시');
   if (!v) return;
-  await q(sb.from('absence_contacts').insert({ child_id: childId, memo: v.memo || null, created_by: S.me.id }), '연락했다고 표시했어요');
+  await q(sb.from('absence_contacts').insert({ child_id: childId, method: v.method || null, memo: v.memo || null, created_by: S.me.id }), '연락했다고 표시했어요');
   viewHome();
 }
 async function undoContact(id) {

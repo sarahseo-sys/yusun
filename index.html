@@ -140,6 +140,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 .cal .ev.kb,.cal .ev.tb{background:var(--gold-soft);color:var(--gold)}
 .cal .ev.more{background:none;color:var(--sub)}
 .kid-link{color:var(--ink);border-bottom:1px dashed var(--sub)}
+details.push-more{margin-top:8px}details.push-more>summary{font-size:13px;color:var(--accent);cursor:pointer;font-weight:600}
 details.acc>summary{font-weight:700;font-size:15px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}
 details.acc>summary::-webkit-details-marker{display:none}
 details.acc>summary::after{content:'▾';margin-left:auto;color:var(--sub);transition:transform .2s}
@@ -149,6 +150,12 @@ details.acc[open]>summary{margin-bottom:8px}
 .roles>div{min-width:0;word-break:keep-all}
 .act-row{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px}
 .act-row .tag{flex:none}
+.x.more{font-size:20px;line-height:1;letter-spacing:1px;color:var(--sub)}
+.role-cell,.act-cell,.tag-btn,.edit-tap{border:1px dashed var(--line)!important}
+.edit-tap{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;font:inherit;color:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:6px 10px;margin-top:8px}
+.edit-tap::after{content:'✎';font-size:14px;color:var(--accent);flex:none}
+.role-cell::after,.act-cell::after{content:'✎';font-size:12px;color:var(--accent);margin-left:4px}
+.role-cell,.act-cell,.tag-btn,.edit-tap:active{}
 .role-cell,.act-cell,.tag-btn{background:none;border:0;font:inherit;color:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:4px 6px}
 .role-cell{text-align:center}.act-cell{text-align:left}
 .role-cell:active,.act-cell:active,.tag-btn:active{background:var(--accent-soft)}
@@ -156,6 +163,18 @@ details.acc[open]>summary{margin-bottom:8px}
 .pm-sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
 .pm-sw.on{background:var(--accent)}
 .pm-sw.on::after{left:21px}
+.role-sum{display:block;width:100%;text-align:left;background:var(--accent-soft);border:0;border-radius:10px;padding:9px 12px;margin-top:10px;font-size:14px;color:var(--ink);cursor:pointer}
+.role-sum .rs-act{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.role-sum .rs-body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;margin-top:2px}
+[hidden]{display:none!important}
+.my-todo{border:1.5px solid var(--accent)}
+.absent-card{border:1.5px solid var(--warn)}
+.fold-card{padding:4px 16px}
+.fold-card details{border-top:1px solid var(--line)}
+.fold-card details:first-of-type,.fold-card details[hidden]+details{border-top:0}
+.fold-card summary{list-style:none;cursor:pointer;padding:12px 0;font-size:15px}
+.fold-card summary::-webkit-details-marker{display:none}
+.fold-card details[open]{padding-bottom:10px}
 .new-dot{color:var(--warn);font-size:10px;vertical-align:middle}
 .undecided{display:inline-block;padding:3px 12px;border:1px dashed var(--accent);border-radius:999px;color:var(--accent);font-size:13px}
 .pick-panel{margin-top:10px;padding:10px;background:var(--accent-soft);border-radius:12px}
@@ -187,6 +206,7 @@ small.del{color:var(--sub);font-size:12px;margin-left:6px}
 <script src="/js/att.js"></script>
 <script src="/js/together.js"></script>
 <script src="/js/admin.js"></script>
+<script src="/js/report.js"></script>
 <script src="/js/notice.js"></script>
 <script src="/js/pending.js"></script>
 <script src="/js/prayers.js"></script>

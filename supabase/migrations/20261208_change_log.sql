@@ -1,0 +1,4 @@
+-- 변경 기록 (문서용 사본: 실제 적용은 MCP로 완료)
+-- change_log: 관리자만 읽기. 기록은 트리거(children/attendance/notices/safety_notes)가 자동으로 남김. 안전 메모는 내용 없이 '수정했다'만 기록.
+-- last_change(uuid): 모든 승인 교사가 아이 카드의 '마지막 수정'(이름·시각)만 볼 수 있는 함수.
+-- pg_cron 'change_log_purge': 매일 1년 지난 기록 삭제.

@@ -1,0 +1,3 @@
+-- 달란트 연말 정산: 매년 1/1 00:00(KST) = 12/31 15:00(UTC)에 모든 아이 잔액을 '연말 정산 YYYY' 차감 기록으로 0원으로 맞춤
+-- 같은 해에 두 번 돌려도 중복되지 않음. 기록은 남아서 정산 전 잔액을 memo에서 볼 수 있음. (실제 적용은 MCP로 완료)
+-- 함수: public.talent_year_end_settle(p_year int), 크론: talent_year_end_settle ('0 15 31 12 *')

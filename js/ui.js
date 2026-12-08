@@ -93,3 +93,22 @@ function askForm(title, fields, okLabel = '저장') {
     setTimeout(() => bg.querySelector('input,textarea')?.focus(), 50);
   });
 }
+
+// ---------- 글 수정·삭제 메뉴 (⋯) ----------
+// 내가 쓴 글 옆의 ⋯를 누르면 아래에서 수정/삭제가 올라와요. 삭제는 기존처럼 한 번 더 물어봐요.
+function moreBtn(editJs, delJs) {
+  return `<button class="x more" aria-label="더보기" data-edit="${esc(editJs || '')}" data-del="${esc(delJs || '')}" onclick="openRowMenu(this)">⋯</button>`;
+}
+function openRowMenu(btn) {
+  document.getElementById('rm-sheet')?.remove();
+  const ed = btn.dataset.edit, del = btn.dataset.del;
+  const el = document.createElement('div');
+  el.id = 'rm-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
+  el.innerHTML = `<div class="modal" style="padding-bottom:18px">${ed ? '<button class="btn ghost" id="rm-edit" style="width:100%;margin-bottom:8px">✎ 수정</button>' : ''}${del ? '<button class="btn warn" id="rm-del" style="width:100%;margin-bottom:8px">삭제</button>' : ''}<button class="btn ghost" id="rm-no" style="width:100%">닫기</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.onclick = e => { if (e.target === el) close(); };
+  document.getElementById('rm-no').onclick = close;
+  if (ed) document.getElementById('rm-edit').onclick = () => { close(); new Function(ed)(); };
+  if (del) document.getElementById('rm-del').onclick = () => { close(); new Function(del)(); };
+}

@@ -21,7 +21,7 @@ async function viewAtt() {
     return `<div class="list-item" style="flex-wrap:wrap">
           <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
           <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
-          <button class="status ${st === 'present' ? 'present' : 'todo'}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
+          <button class="status ${st === 'present' ? 'present' : 'todo'}" onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
   };
   const listHtml = !shown.length ? `<div class="empty">${kids.length ? (flt === 'present' ? '출석한 아이가 없어요' : '결석한 아이가 없어요') : `아직 이 반에 등록된 아이가 없어요${editable ? '. 오른쪽 위의 \'+ 아이\'를 눌러 추가해 주세요' : ''}`}</div>`
@@ -39,9 +39,9 @@ async function viewAtt() {
     <div class="chips fit"><button class="chip ${isAll ? 'on' : ''}" onclick="S.attClass='all';viewAtt()">전체</button>${S.classes.map(c => `<button class="chip ${c.id === cid ? 'on' : ''}" onclick="S.attClass=${c.id};viewAtt()">${esc(c.name)}${myClassIds().includes(c.id) ? ' ★' : ''}</button>`).join('')}</div>
     <div class="card">
       <div class="row between" style="margin-bottom:4px"><h3 style="margin:0">${isAll ? '전체' : esc(className(cid))} · ${cnt}/${kids.length}명</h3>
-        ${editable && kids.length ? `<button class="btn ghost sm" onclick="allPresent()">모두 출석</button>` : ''}</div>
+        ${!isAll && kids.length ? `<button class="btn ghost sm" onclick="allPresent()">모두 출석</button>` : ''}</div>
       <div class="chips" style="margin:6px 0">${[['all', `전체 ${kids.length}`], ['present', `출석 ${cnt}`], ['absent', `결석 ${kids.length - cnt}`]].map(([v, l]) => `<button class="chip ${flt === v ? 'on' : ''}" data-flt="${v}" onclick="S.attFilter='${v}';viewAtt()">${l}</button>`).join('')}</div>
-      ${!editable && !isAll ? '<div class="sub">보기 전용이에요 (담당 반만 체크할 수 있어요)</div>' : ''}${isAll ? '<div class="sub">내 반 아이만 체크할 수 있어요</div>' : ''}
+      ${!editable && !isAll ? '<div class="sub">다른 반이에요. 출석 체크는 도와줄 수 있고, 달란트·정보 수정은 담당 반만 할 수 있어요.</div>' : ''}
       ${listHtml}
       <button class="link-btn" style="margin-top:6px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 ›</button>
     </div>
@@ -258,20 +258,20 @@ async function openChild(childId) {
     </div>
     <div id="bd-panel"></div>
     <div class="card" style="border:1.5px solid var(--warn)"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>
-      ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span class="grow">${esc(s.content)}</span>${ed ? `<button class="x ed" title="수정" onclick="editRow('safety_notes','${s.id}','${c.id}',true)">✎</button><button class="x" style="font-size:16px" onclick="delRow('safety_notes','${s.id}','${c.id}',true)">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+      ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span class="grow">${esc(s.content)}</span>${ed ? `${moreBtn(`editRow('safety_notes','${s.id}','${c.id}',true)`, `delRow('safety_notes','${s.id}','${c.id}',true)`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('safety_notes', c.id, '예: 땅콩 알레르기, 계단 주의') : ''}</div>
-    <div class="card" id="note-card"><div class="row between"><h3>특이사항</h3>${ed ? `<button class="x ed" title="수정" onclick="editChildNote('${c.id}')">✎</button>` : ''}</div><div id="note-body" style="white-space:pre-wrap;font-size:14px">${c.note ? esc(c.note) : '<span class="empty">없음</span>'}</div></div>
+    <div class="card" id="note-card"><h3>특이사항 <span class="sub">늘 알아둘 것 (예: 낯을 가려요)</span></h3><div id="note-body" style="white-space:pre-wrap;font-size:14px">${ed ? `<button class="edit-tap" onclick="editChildNote('${c.id}')"><span style="white-space:pre-wrap">${c.note ? esc(c.note) : '<span class="sub">눌러서 적어요</span>'}</span></button>` : (c.note ? esc(c.note) : '<span class="empty">없음</span>')}</div></div>
     <div class="card"><h3>🙏 기도제목</h3>
       ${(pr.data || []).length ? pr.data.map(p => `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent)" onchange="toggleAnswered('${p.id}', this.checked, '${c.id}')">
-        <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div>
-        ${ed ? `<button class="x ed" title="수정" onclick="editRow('prayer_requests','${p.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delRow('prayer_requests','${p.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+        <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${p.restricted ? '🔒 ' : ''}${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}${p.restricted ? ' · 담임·보조만' : ''}</div></div>
+        ${ed ? `${moreBtn(`editRow('prayer_requests','${p.id}','${c.id}')`, `delRow('prayer_requests','${p.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('prayer_requests', c.id, '기도제목 추가') : ''}</div>
-    <div class="card"><h3>📝 관찰 기록</h3>
-      ${(ob.data || []).length ? ob.data.map(o => `<div class="list-item"><div class="grow">${esc(o.content)}<div class="sub">${fmtTime(o.created_at)} · ${esc(teacherName(o.created_by))}</div></div>${ed ? `<button class="x ed" title="수정" onclick="editRow('observations','${o.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delRow('observations','${o.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+    <div class="card"><h3>📝 관찰 기록 <span class="sub">그날 있었던 일 (날짜가 남아요)</span></h3>
+      ${(ob.data || []).length ? ob.data.map(o => `<div class="list-item"><div class="grow">${esc(o.content)}<div class="sub">${fmtTime(o.created_at)} · ${esc(teacherName(o.created_by))}</div></div>${ed ? `${moreBtn(`editRow('observations','${o.id}','${c.id}')`, `delRow('observations','${o.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('observations', c.id, '오늘 있었던 일, 상담 내용') : ''}</div>
     <details class="card acc" data-sec="gd" ${S.openSec.has('gd') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('gd') : S.openSec.delete('gd')"><summary>👪 보호자 메모 <span class="sub">${(gd.data || []).length}건 · 연락처는 적지 않아요</span></summary>
       ${(gd.data || []).length ? gd.data.map(g => `<div class="list-item"><div class="grow"><span class="name">${esc(g.relation)}</span> ${esc(g.name || '')}${g.title ? ` <span class="tag">${esc(g.title)}</span>` : ''}${g.child_id !== c.id ? ` <span class="sub">· ${esc(childById(g.child_id)?.name || '')} 카드에서 등록</span>` : ''}${g.memo ? `<div class="sub" style="white-space:pre-wrap">${esc(g.memo)}</div>` : ''}</div>
-        ${canEditChild(g.child_id) ? `<button class="x ed" title="수정" onclick="editGuardian('${g.id}','${c.id}')">✎</button><button class="x" style="font-size:16px" onclick="delGuardian('${g.id}','${c.id}')">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
+        ${canEditChild(g.child_id) ? `${moreBtn(`editGuardian('${g.id}','${c.id}')`, `delGuardian('${g.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${sibs.length ? '<div class="sub" style="margin-top:4px">형제 카드에 적은 보호자 메모도 함께 보여요.</div>' : ''}
       ${ed ? `<div class="stack" style="margin-top:8px"><div class="grid2"><select id="gd-rel"><option>어머니</option><option>아버지</option><option>할머니</option><option>할아버지</option><option>기타</option></select><input id="gd-title" placeholder="직분 (예: 집사)"></div>
         <input id="gd-name" placeholder="이름 (선택)"><input id="gd-memo" placeholder="메모 (예: 2부 예배 후 데리러 오심)">
@@ -315,11 +315,14 @@ function editChildNote(id) {
 }
 
 function addLine(table, childId, ph) {
-  return `<div class="row" style="margin-top:8px"><input id="add-${table}" placeholder="${ph}" class="grow"><button class="btn sm" onclick="addRow('${table}','${childId}')">추가</button></div>`;
+  const lock = table === 'prayer_requests' ? `<label class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px"><input type="checkbox" id="add-restricted" style="width:16px;height:16px"> 담임·보조만 보기 (다른 선생님께는 안 보여요)</label>` : '';
+  return `<div class="row" style="margin-top:8px"><input id="add-${table}" placeholder="${ph}" class="grow"><button class="btn sm" onclick="addRow('${table}','${childId}')">추가</button></div>${lock}`;
 }
 async function addRow(table, childId) {
   const content = val('add-' + table); if (!content) return;
-  await q(sb.from(table).insert({ child_id: childId, content, created_by: S.me.id }), '추가했어요');
+  const row = { child_id: childId, content, created_by: S.me.id };
+  if (table === 'prayer_requests' && document.getElementById('add-restricted')?.checked) row.restricted = true;
+  await q(sb.from(table).insert(row), '추가했어요');
   if (table === 'safety_notes') await loadCore();
   openChild(childId);
 }
@@ -356,11 +359,14 @@ async function delRow(table, id, childId, reload) {
 async function editRow(table, id, childId, reload) {
   const { data: row } = await sb.from(table).select('*').eq('id', id).maybeSingle();
   if (!row) return toast('이미 지워진 기록이에요');
-  const v = await askForm(`${ROW_LABEL[table]} 수정`, [{ id: 'content', value: row.content, type: 'textarea', rows: 70 }]);
+  const isP = table === 'prayer_requests', SC = ['모든 선생님', '담임·보조만'];
+  const v = await askForm(`${ROW_LABEL[table]} 수정`, [{ id: 'content', value: row.content, type: 'textarea', rows: 70 }].concat(isP ? [{ id: 'scope', label: '보여줄 범위', type: 'select', options: SC, value: row.restricted ? SC[1] : SC[0] }] : []));
   if (!v) return;
   if (!v.content) return toast('내용을 적어주세요');
-  if (v.content === row.content) return;
-  await q(sb.from(table).update({ content: v.content }).eq('id', id), '고쳤어요');
+  const upd = {}; if (v.content !== row.content) upd.content = v.content;
+  if (isP && (v.scope === SC[1]) !== !!row.restricted) upd.restricted = v.scope === SC[1];
+  if (!Object.keys(upd).length) return;
+  await q(sb.from(table).update(upd).eq('id', id), '고쳤어요');
   if (reload) await loadCore();
   openChild(childId);
 }

@@ -35,7 +35,7 @@ async function renderPushCard() {
     const note = `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
     swHead = `<button type="button" id="push-sw" class="sw${sub ? ' on' : ''}" role="switch" aria-checked="${sub ? 'true' : 'false'}" aria-label="알림 받기"><i></i></button>`;
     body = sub
-      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div>${setter}${note}<div class="row" style="gap:14px;margin-top:12px"><button class="cancel-link" id="push-test">내 폰으로 미리 받아보기</button>${isAdmin() ? '<button class="cancel-link" id="push-diag">🔍 알림 진단</button>' : ''}</div>`
+      ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div><details class="push-more"><summary>요일·시간 바꾸기</summary>${setter}${note}<div class="row" style="gap:14px;margin-top:12px"><button class="cancel-link" id="push-test">내 폰으로 미리 받아보기</button>${isAdmin() ? '<button class="cancel-link" id="push-diag">🔍 알림 진단</button>' : ''}</div></details>`
       : `<div class="sub">스위치를 켜면 매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${note}`;
   }
   if (!body.includes('* 기도')) body += `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;

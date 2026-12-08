@@ -2,7 +2,7 @@
 // 홈 화면에 카드 하나를 붙이고, 누르면 반별·아이별로 모아서 보여줘요. 응답 체크는 아이 카드에서.
 let prayerRows = [];
 let prayerMode = 'open'; // open = 응답 안 된 것만, all = 최근 4주 전체
-const fetchPrayers = async () => (await sb.from('prayer_requests').select('id,child_id,content,answered,created_at').order('created_at', { ascending: false })).data || [];
+const fetchPrayers = async () => (await sb.from('prayer_requests').select('id,child_id,content,answered,created_at,restricted').order('created_at', { ascending: false })).data || [];
 
 const viewHomeBase = viewHome;
 viewHome = async function () {
@@ -10,14 +10,12 @@ viewHome = async function () {
   if (S.tab !== 'home') return;
   prayerRows = await fetchPrayers();
   const n = prayerRows.filter(p => !p.answered && childById(p.child_id)).length;
-  const anchor = [...view().querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent.includes('🧺'));
-  // 응답 기다리는 기도제목이 없으면 카드를 띄우지 않음 (교사 탭 바로가기에서 언제든 볼 수 있음)
-  if (!n || !anchor || document.getElementById('pray-card')) return;
-  const el = document.createElement('button');
-  el.className = 'card pray-card'; el.id = 'pray-card';
-  el.innerHTML = `<div class="grow"><div class="name">🙏 반별 기도제목</div><div class="sub">응답 기다리는 기도제목 · 눌러서 모아보기</div></div><b>${n}건 ›</b>`;
-  el.onclick = () => openPrayers();
-  anchor.before(el);
+  const row = document.getElementById('fold-pray');
+  // 응답 기다리는 기도제목이 없으면 줄을 숨김 (교사 탭 바로가기에서 언제든 볼 수 있음)
+  if (!n || !row) return;
+  row.hidden = false; row.id = 'pray-card';
+  document.getElementById('fold-pray-n').textContent = `${n}건 ›`;
+  row.querySelector('summary').onclick = e => { e.preventDefault(); openPrayers(); };
 };
 
 function prayerGroups() {
@@ -37,7 +35,7 @@ async function openPrayers(mode) {
     <div style="height:10px"></div>
     ${groups.length ? groups.map(g => `<div class="card"><h3>${esc(g.cl.name)} <span class="sub">${g.total}건</span></h3>
       ${g.kids.map(x => `<div class="name" onclick="openChild('${x.c.id}')" style="margin:8px 0 2px;cursor:pointer">${esc(x.c.name)} <span class="sub">›</span></div>
-        ${x.ps.map(p => `<div class="list-item"><div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div></div>`).join('')}`).join('')}</div>`).join('')
+        ${x.ps.map(p => `<div class="list-item"><div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${p.restricted ? '🔒 ' : ''}${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div></div>`).join('')}`).join('')}</div>`).join('')
     : `<div class="empty">${prayerMode === 'open' ? '응답을 기다리는 기도제목이 없어요' : '최근 4주 동안 올라온 기도제목이 없어요'}</div>`}
     <div class="sub">아이 이름을 누르면 그 아이 카드로 가서 응답 체크를 할 수 있어요.</div>`);
 }
@@ -45,7 +43,7 @@ async function openPrayers(mode) {
 async function copyPrayers() {
   const t = new Date();
   const text = [`🙏 유치부 기도제목 (${t.getMonth() + 1}/${t.getDate()})`, ...prayerGroups().map(g =>
-    `\n[${g.cl.name}]\n` + g.kids.map(x => x.ps.map(p => `· ${x.c.name}: ${p.content}${p.answered ? ' (응답됨🙌)' : ''}`).join('\n')).join('\n'))].join('\n');
+    `\n[${g.cl.name}]\n` + g.kids.map(x => x.ps.filter(p => !p.restricted).map(p => `· ${x.c.name}: ${p.content}${p.answered ? ' (응답됨🙌)' : ''}`).join('\n')).filter(Boolean).join('\n'))].join('\n');
   try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣기 하세요'); }
   catch (e) { await askForm('아래 글을 길게 눌러 복사하세요', [{ id: 'txt', type: 'textarea', value: text, rows: 220 }], '닫기'); }
 }

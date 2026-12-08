@@ -6,7 +6,7 @@ const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', vers
 
 const DUTIES = ['예배팀', '찬양팀', '섬김팀', '행사팀'];
 const SIGNUP_CLASSES = [[1, '사랑반'], [2, '4세반'], [3, '5세반'], [4, '6세반'], [5, '7세반']]; // 로그인 전에는 반 목록을 못 읽어서 고정 (서버가 id를 다시 검사)
-const DUTY_DESC = { '예배팀': '예배 사회·인도', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진', '행사팀': '행사 준비·선물 등 물품 구매' };
+const DUTY_DESC = { '예배팀': '예배 사회·인도·PPT·음향', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진', '행사팀': '행사 준비·선물 등 물품 구매' };
 const GENDER_TAG = g => g === '남' ? '<span class="tag boy">남</span>' : g === '여' ? '<span class="tag girl">여</span>' : '';
 const ROLE_LABEL = { admin: '관리자', teacher: '교사', preacher: '설교자' };
 const STATUS_LABEL = { present: '출석', late: '출석', absent: '결석' }; // 출석만 기록, 기록 없으면 결석
