@@ -124,7 +124,7 @@ function calendarCard() {
   const mv = k => { const dt = new Date(y, m - 1 + k, 1); return ymd(dt).slice(0, 7); };
   const isSun = parse(S.calDay).getDay() === 0;
   return `<div id="cal"><div class="card"><div class="row between"><button class="btn ghost sm" onclick="S.calMonth='${mv(-1)}';viewCal()">◀</button>
-      <h3 style="margin:0">🗓️ ${y}년 ${m}월</h3><button class="btn ghost sm" onclick="S.calMonth='${mv(1)}';viewCal()">▶</button></div>
+      <button class="cal-title" onclick="openMonthPicker()">🗓️ ${y}년 ${m}월 ▾</button><button class="btn ghost sm" onclick="S.calMonth='${mv(1)}';viewCal()">▶</button></div>
     <div class="cal" style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd" style="${i === 0 ? 'color:var(--warn)' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="row between" style="margin-top:10px"><span class="name">${fmtDate(S.calDay)}</span><button class="btn sm" onclick="openEvent('${S.calDay}')">+ 일정</button></div>
     ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
@@ -186,3 +186,13 @@ async function openTask(after = viewCal, id = null) {
     closeModal(true); after();
   };
 }
+
+// 달력 제목을 누르면 연·월을 골라 바로 이동
+function openMonthPicker(yr) {
+  const [cy, cm] = S.calMonth.split('-').map(Number);
+  const y = yr || cy, t = ymd(new Date()).slice(0, 7);
+  modal('이동할 달 고르기', `<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" onclick="openMonthPicker(${y - 1})">◀</button><b style="font-size:17px">${y}년</b><button class="btn ghost sm" onclick="openMonthPicker(${y + 1})">▶</button></div>
+    <div class="chips pick" style="flex-wrap:wrap">${Array.from({ length: 12 }, (_, i) => { const ym = `${y}-${String(i + 1).padStart(2, '0')}`; return `<button class="chip ${ym === S.calMonth ? 'on' : ''}" style="width:calc(25% - 5px);text-align:center;${ym === t && ym !== S.calMonth ? 'border-color:var(--accent);color:var(--accent)' : ''}" onclick="goMonth('${ym}')">${i + 1}월</button>`; }).join('')}</div>
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="goMonth('${t}')">오늘로</button>`);
+}
+function goMonth(ym) { S.calMonth = ym; closeModal(true); viewCal(); window.scrollTo(0, 0); }
