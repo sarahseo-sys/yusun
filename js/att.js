@@ -254,7 +254,7 @@ async function openChild(childId) {
     <div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap">
       <span class="tag gold" style="font-size:13px;padding:5px 10px" onclick="openTalent('${c.id}')">달란트 ${S.totals[c.id] || 0} ›</span>
       ${rate != null ? `<span class="tag" style="font-size:13px;padding:5px 10px">최근 출석률 ${rate}%</span>` : ''}
-      ${(() => { const t = c.birth_month ? `🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}` : (ed ? '🎂 생일 등록하기' : '생일 미등록'); return ed ? `<button class="tag ${c.birth_month ? '' : 'boy'}" id="bd-chip" style="font-size:13px;padding:5px 10px;cursor:pointer;border:0" onclick="editChildBirth('${c.id}')">${t} ✎</button>` : `<span class="tag" style="font-size:13px;padding:5px 10px">${t}</span>`; })()}
+      ${(() => { const t = c.birth_month ? `🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}` : (ed ? '🎂 생일 등록하기' : '생일 미등록'); return ed ? `<button class="tag ${c.birth_month ? '' : 'boy'}" id="bd-chip" style="font-size:13px;padding:5px 10px;cursor:pointer;border:0" onclick="editChildBirth('${c.id}')">${t}</button>` : `<span class="tag" style="font-size:13px;padding:5px 10px">${t}</span>`; })()}
     </div>
     <div id="bd-panel"></div>
     <div class="card" style="border:1.5px solid var(--warn)"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>

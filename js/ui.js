@@ -104,7 +104,7 @@ function openRowMenu(btn) {
   const ed = btn.dataset.edit, del = btn.dataset.del;
   const el = document.createElement('div');
   el.id = 'rm-sheet'; el.className = 'modal-bg'; el.style.zIndex = 45;
-  el.innerHTML = `<div class="modal" style="padding-bottom:18px">${ed ? '<button class="btn ghost" id="rm-edit" style="width:100%;margin-bottom:8px">✎ 수정</button>' : ''}${del ? '<button class="btn warn" id="rm-del" style="width:100%;margin-bottom:8px">삭제</button>' : ''}<button class="btn ghost" id="rm-no" style="width:100%">닫기</button></div>`;
+  el.innerHTML = `<div class="modal" style="padding-bottom:18px">${ed ? '<button class="btn ghost" id="rm-edit" style="width:100%;margin-bottom:8px">수정</button>' : ''}${del ? '<button class="btn warn" id="rm-del" style="width:100%;margin-bottom:8px">삭제</button>' : ''}<button class="btn ghost" id="rm-no" style="width:100%">닫기</button></div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   el.onclick = e => { if (e.target === el) close(); };
