@@ -1,4 +1,12 @@
 var ABSENCE_FROM = '2026-12-06'; // 연속 결석은 이 날 예배부터 센다
+// 2주 연속 결석 중인 아이 번호 모음 (출석탭의 '2주 결석' 표시용; 홈 카드와 같은 기준)
+async function fetchAbsentSet() {
+  const { data } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday());
+  const att = data || [];
+  const days = [...new Set(att.map(a => a.sunday))].filter(d => d >= ABSENCE_FROM).sort().slice(-2);
+  if (days.length < 2) return new Set();
+  return new Set(S.children.filter(c => !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present')).map(c => c.id));
+}
 // ---------- 홈 ----------
 async function viewHome() {
   const sun = nextSunday();

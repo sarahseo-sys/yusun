@@ -55,14 +55,14 @@ function openPromote(auto) {
       <div class="sub" style="margin-top:6px">버튼은 아래 칸을 미리 채우기만 해요. 확인하고 고친 뒤 맨 아래 '저장'을 눌러야 바뀌어요. ${esc(cls[cls.length - 1]?.name || '')} 아이는 '졸업'으로 채워져요.</div></div>
     ${(() => { let first = true; return cls.map(c => { const ks = S.children.filter(k => k.class_id === c.id); if (!ks.length) return ''; const nx = up(c.id), nxName = nx === 'grad' ? '졸업' : esc(cls.find(x => x.id === nx)?.name || ''); const open = first; first = false;
       return `<details class="card acc" ${open ? 'open' : ''}><summary>${esc(c.name)} <span class="sub">${ks.length}명</span></summary>
-        <div class="sub" style="margin-bottom:4px">켜면 ${esc(c.name)}에 남고, 끄면 ${nxName}${nx === 'grad' ? '(명단에서 빠져요)' : '으로 올라가요'}.</div>
+        <div class="sub" style="margin-bottom:4px">켜면 ${nxName}${nx === 'grad' ? '(명단에서 빠져요)' : '으로 올라가고'}, 끄면 ${esc(c.name)}에 남아요.</div>
         ${ks.map(k => `<div class="list-item pm-row" data-up="${nx}" data-from="${c.id}"><span class="grow">${esc(k.name)}</span><span class="tag pm-tag"></span>
           <select class="pm" data-kid="${k.id}" data-from="${k.class_id}" style="display:none">${cls.map(x => `<option value="${x.id}" ${target(k) === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="grad" ${target(k) === 'grad' ? 'selected' : ''}>졸업</option></select>
-          <button class="pm-sw" role="switch" aria-label="${esc(k.name)} ${esc(c.name)}에 남기기"></button></div>`).join('')}</details>`; }).join(''); })()}
+          <button class="pm-sw" role="switch" aria-label="${esc(k.name)} ${nxName}${nx === 'grad' ? '' : '으로'} 올리기"></button></div>`).join('')}</details>`; }).join(''); })()}
     <button class="btn" style="width:100%" id="pm-save">저장</button>`);
   const pmPaint = row => {
     const sel = row.querySelector('.pm'), stay = sel.value === sel.dataset.from;
-    row.querySelector('.pm-sw').classList.toggle('on', stay); row.querySelector('.pm-sw').setAttribute('aria-checked', stay);
+    row.querySelector('.pm-sw').classList.toggle('on', !stay); row.querySelector('.pm-sw').setAttribute('aria-checked', !stay); // 켜면 올라감, 끄면 유지
     const t = row.querySelector('.pm-tag'); t.className = 'tag pm-tag ' + (stay ? 'warn' : 'ok');
     t.textContent = stay ? `${className(+sel.dataset.from)} 유지` : sel.value === 'grad' ? '졸업' : `${className(+sel.value)}으로`;
   };

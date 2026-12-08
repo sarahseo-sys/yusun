@@ -5,6 +5,7 @@ async function viewAtt() {
   const kids = isAll ? S.children.slice() : S.children.filter(c => c.class_id === cid);
   const { data } = await sb.from('attendance').select('*').eq('sunday', date).in('child_id', kids.map(k => k.id).length ? kids.map(k => k.id) : ['00000000-0000-0000-0000-000000000000']);
   S.attendance = data || [];
+  const absent2 = await fetchAbsentSet();
   // 이 날짜(주일)에 받은 달란트: 아이별로 +만 합산 (차감은 제외)
   const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).in('child_id', kids.map(k => k.id)) : { data: [] };
   const dayTotal = {}, daySpend = {};
@@ -18,7 +19,7 @@ async function viewAtt() {
     const a = by(k.id); const st = a?.status; const ed = canEditClass(k.class_id);
     const warn = safetyOf(k.id).length;
     return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
           <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
           <button class="status ${st === 'present' ? 'present' : 'todo'}" ${ed ? '' : 'disabled'} onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
