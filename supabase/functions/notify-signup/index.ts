@@ -5,7 +5,8 @@ import webpush from "npm:web-push@3.6.7";
 // 알림 보내기 기능.
 // 1) 가입 신청이 들어오면 관리자 기기로 알림 (DB 트리거가 호출)
 // 2) 주일 안내: 각자 정한 요일·시간(기본 일요일 07:30)에 다가오는 주일의 설교·담당·안전 메모 (10분마다 예약 작업이 비밀값을 붙여 호출)
-// 3) 미리 받아보기: 로그인한 교사 본인 기기에만 지금 시점의 안내를 보냄
+// 3) 공지에 댓글이 달리면 공지 쓴 선생님께 알림
+// 4) 미리 받아보기: 로그인한 교사 본인 기기에만 지금 시점의 안내를 보냄
 // 서명 키와 예약 호출 비밀값은 push_config 표에만 있고 코드에는 없다.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -151,6 +152,25 @@ Deno.serve(async (req) => {
       // 미리 받아보기: 지금 시점의 실제 주일 안내를 내 기기로
       const m = (await digestFor([u.user.id]))[u.user.id];
       return json(await sendAll(subs, JSON.stringify({ title: "[미리보기] " + m.title, body: m.body, url: "/" })));
+    }
+
+    // 공지에 댓글이 달리면 공지 글쓴이에게 알림 (댓글 하나당 한 번만, 본인 댓글은 제외)
+    if (typeof body.comment_id === "string") {
+      const claim = await db.from("notice_comments").update({ pushed: true }).eq("id", body.comment_id).eq("pushed", false).select("id,notice_id,author_id,body").maybeSingle();
+      const c = claim.data;
+      if (!c) return json({ skipped: "already sent or missing" });
+      const { data: n } = await db.from("notices").select("title,created_by").eq("id", c.notice_id).maybeSingle();
+      if (!n || n.created_by === c.author_id) return json({ skipped: "self or missing" });
+      const { data: au } = await db.from("teachers").select("name").eq("id", c.author_id).maybeSingle();
+      const { data: owner } = await db.from("teachers").select("approved").eq("id", n.created_by).maybeSingle();
+      if (!owner?.approved) return json({ skipped: "owner not approved" });
+      const { data: subs } = await db.from("push_subs").select("*").eq("user_id", n.created_by);
+      if (!subs?.length) return json({ sent: 0, note: "no subscriptions" });
+      return json(await sendAll(subs, JSON.stringify({
+        title: `💬 ${String(n.title || "").slice(0, 30)}`,
+        body: `${String(au?.name || "").slice(0, 20)} 선생님: ${String(c.body || "").slice(0, 80)}`,
+        url: "/",
+      })));
     }
 
     const teacher_id = body.teacher_id;

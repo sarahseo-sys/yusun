@@ -56,13 +56,89 @@ function openNoticeStatus(id) {
 }
 function openNotice(id) {
   const x = id ? S.notices.find(n => n.id === id) : null;
-  modal(x ? '공지 수정' : '팝업 공지 올리기', `<div class="stack"><input id="nt-title" placeholder="제목" value="${esc(x?.title)}"><textarea id="nt-body" placeholder="내용" style="min-height:140px">${esc(x?.body || '')}</textarea>
-    <div class="sub">${x ? '고쳐도 팝업이 다시 뜨지 않아요. 이미 확인한 선생님도 공지 내용은 바뀐 대로 보여요.' : "올리면 선생님들이 다음에 접속할 때 팝업으로 떠요. '확인'을 눌러야 닫혀요."}</div>
+  modal(x ? '공지 수정' : '공지 올리기', `<div class="stack"><input id="nt-title" placeholder="제목" value="${esc(x?.title)}"><textarea id="nt-body" placeholder="내용" style="min-height:140px">${esc(x?.body || '')}</textarea>
+    <div class="sub">${x ? '고쳐도 팝업이 다시 뜨지 않아요. 이미 확인한 선생님도 공지 내용은 바뀐 대로 보여요.' : "올리면 다른 선생님들이 다음에 접속할 때 팝업으로 떠요. 댓글이 달리면 알림이 와요."}</div>
     <button class="btn" style="width:100%" id="nt-save">${x ? '저장' : '올리기'}</button></div>`);
   document.getElementById('nt-save').onclick = async () => {
     if (!val('nt-title')) return toast('제목을 적어주세요');
     if (x) await q(sb.from('notices').update({ title: val('nt-title'), body: val('nt-body') }).eq('id', x.id), '공지를 고쳤어요');
     else await q(sb.from('notices').insert({ title: val('nt-title'), body: val('nt-body'), created_by: S.me.id }), '공지를 올렸어요');
-    closeModal(true); viewAdmin();
+    closeModal(true); refreshHere();
+  };
+}
+
+// ---------- 공지 게시판 (모든 선생님이 쓰고 댓글 달기) ----------
+// 홈에 공지 카드를 붙이고, 누르면 내용과 댓글을 봐요. 글쓴이(또는 관리자)만 고치고 지울 수 있어요.
+const canEditNotice = x => !!x && (x.created_by === S.me.id || isAdmin());
+const refreshHere = () => { const f = S.tab === 'admin' ? 'viewAdmin' : 'viewHome'; return window[f](); };
+let noticeRows = [], noticeReadSet = new Set(), noticeCount = {};
+async function fetchNoticeBoard() {
+  const [n, r, c] = await Promise.all([
+    sb.from('notices').select('*').order('created_at', { ascending: false }).limit(30),
+    sb.from('notice_reads').select('notice_id').eq('teacher_id', S.me.id),
+    sb.from('notice_comments').select('notice_id'),
+  ]);
+  noticeRows = n.data || []; S.notices = noticeRows;
+  noticeReadSet = new Set((r.data || []).map(x => x.notice_id));
+  noticeCount = {}; (c.data || []).forEach(x => { noticeCount[x.notice_id] = (noticeCount[x.notice_id] || 0) + 1; });
+}
+const noticeRow = x => {
+  const unread = x.created_by !== S.me.id && !noticeReadSet.has(x.id);
+  const cm = noticeCount[x.id] ? ` · 💬 ${noticeCount[x.id]}` : '';
+  return `<div class="list-item" onclick="openNoticeView('${x.id}')"><div class="grow"><div class="name">${unread ? '<span class="new-dot">●</span> ' : ''}${esc(x.title)}</div><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}${cm}</div></div><span class="sub">›</span></div>`;
+};
+const viewHomeNoticeBase = viewHome;
+viewHome = async function () {
+  await viewHomeNoticeBase();
+  if (S.tab !== 'home') return;
+  await fetchNoticeBoard();
+  if (S.tab !== 'home') return;
+  document.getElementById('notice-card')?.remove();
+  const anchor = [...view().querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent.includes('🧺'));
+  if (!anchor) return;
+  const el = document.createElement('div'); el.className = 'card'; el.id = 'notice-card';
+  const shown = noticeRows.slice(0, 4);
+  el.innerHTML = `<div class="row between"><h3>📢 공지·나눔</h3><button class="btn ghost sm" id="nc-new">+ 쓰기</button></div>
+    ${shown.length ? shown.map(noticeRow).join('') : '<div class="empty">아직 공지가 없어요. 예배 준비물이나 진행 상황을 나눠 보세요.</div>'}
+    ${noticeRows.length > shown.length ? '<button class="cancel-link" id="nc-more">지난 공지 모두 보기 ›</button>' : ''}`;
+  anchor.before(el);
+  document.getElementById('nc-new').onclick = () => openNotice();
+  const more = document.getElementById('nc-more'); if (more) more.onclick = () => openNoticeList();
+};
+function openNoticeList() {
+  modal('📢 공지·나눔', `<div class="card">${noticeRows.map(noticeRow).join('') || '<div class="empty">공지가 없어요</div>'}</div>`);
+}
+async function openNoticeView(id) {
+  const x = noticeRows.find(n => n.id === id) || S.notices.find(n => n.id === id);
+  if (!x) return;
+  const { data } = await sb.from('notice_comments').select('*').eq('notice_id', id).order('created_at');
+  const cs = data || [];
+  noticeCount[id] = cs.length;
+  if (x.created_by !== S.me.id && !noticeReadSet.has(id)) { noticeReadSet.add(id); sb.from('notice_reads').insert({ notice_id: id, teacher_id: S.me.id }).then(() => {}); }
+  const draw = list => list.length ? list.map(c => `<div class="list-item"><div class="grow"><div class="sub"><b>${esc(teacherName(c.author_id))} T</b> · ${fmtTime(c.created_at)}</div><div style="white-space:pre-wrap">${esc(c.body)}</div></div>${c.author_id === S.me.id || isAdmin() ? `<button class="cancel-link" data-cdel="${c.id}">삭제</button>` : ''}</div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>';
+  modal(esc(x.title), `<div class="card"><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}</div><div style="white-space:pre-wrap;margin-top:8px">${esc(x.body || '')}</div>
+      ${canEditNotice(x) ? '<div class="grid2" style="margin-top:12px"><button class="btn ghost sm" id="nv-edit">수정</button><button class="btn warn sm" id="nv-del">삭제</button></div>' : ''}</div>
+    <div class="card"><h3>댓글 <span id="nv-n">${cs.length}</span></h3><div id="nv-list">${draw(cs)}</div>
+      <div class="row" style="gap:8px;margin-top:10px"><input id="nv-in" placeholder="댓글을 남겨요" maxlength="1000" style="flex:1"><button class="btn sm" id="nv-send" style="flex:none">등록</button></div></div>`, () => refreshHere());
+  const reload = async () => {
+    const r = await sb.from('notice_comments').select('*').eq('notice_id', id).order('created_at');
+    const l = r.data || []; noticeCount[id] = l.length;
+    document.getElementById('nv-list').innerHTML = draw(l); document.getElementById('nv-n').textContent = l.length; bindDel();
+  };
+  const bindDel = () => document.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+    if (!await askDelete('댓글을 삭제할까요?', '')) return;
+    await q(sb.from('notice_comments').delete().eq('id', b.dataset.cdel), '삭제했어요'); reload();
+  });
+  bindDel();
+  document.getElementById('nv-send').onclick = async () => {
+    const body = val('nv-in'); if (!body) return toast('내용을 적어주세요');
+    await q(sb.from('notice_comments').insert({ notice_id: id, author_id: S.me.id, body }));
+    document.getElementById('nv-in').value = ''; reload();
+  };
+  const ed = document.getElementById('nv-edit'); if (ed) ed.onclick = () => openNotice(id);
+  const del = document.getElementById('nv-del');
+  if (del) del.onclick = async () => {
+    if (!await askDelete('이 공지를 삭제할까요?', `${x.title}\n댓글도 함께 지워져요.`)) return;
+    await q(sb.from('notices').delete().eq('id', id), '삭제했어요'); closeModal(true); refreshHere();
   };
 }
