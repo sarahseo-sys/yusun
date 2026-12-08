@@ -64,8 +64,7 @@ async function viewHome() {
       const n = myTasks.length + (duties ? duties.split('list-item').length - 1 : 0);
       if (!n) return '';
       return `<div class="card my-todo" id="my-todo"><div class="row between"><h3>✅ 이번 주 내 할 일 ${n ? `<span class="tag ok">${n}</span>` : ''}</h3><button class="btn ghost sm" onclick="openTask(viewHome)">+ 추가</button></div>
-        ${duties}${myTasks.map(t => taskRow(t, viewHome)).join('')}
-        <button class="cancel-link" style="margin-top:8px" onclick="S.tab='cal';render()">전체 준비 목록 보기 ›</button></div>`;
+        ${duties}${myTasks.map(t => taskRow(t, viewHome)).join('')}</div>`;
     })()}
     ${absent.length ? `<div class="card absent-card"><h3>💌 2주 연속 결석 <span class="tag warn">${absent.length}명</span></h3><div class="sub" style="margin-bottom:6px">연락이나 심방이 필요할 수 있어요</div>${absent.map(c => { const k = contactOf(c.id); return `<div class="list-item"><div class="grow" onclick="openChild('${c.id}')"><span class="name">${esc(c.name)}</span> <span class="tag">${esc(className(c.class_id))}</span>
         ${k ? `<div class="sub">✔ ${fmtTime(k.created_at)} ${esc(teacherName(k.created_by))} T ${k.method ? esc(k.method) : '연락'}${k.memo ? ' · ' + esc(k.memo) : ''}</div>` : '<div class="sub">아직 아무도 연락하지 않았어요</div>'}</div>
@@ -103,7 +102,7 @@ function sundayCard(day, s, label, full, after) {
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
-      ${full && s.memory_verse ? `<div class="verse">핵심구절 · ${esc(s.memory_verse)}</div>` : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
+      ${full && (s.memory_verse || VERSES[day]) ? (() => { const v = VERSES[day], ref = v ? v[0] : s.memory_verse; const txt = v ? v[1] : ''; return `<div class="verse">핵심구절 · ${esc(ref)}${txt ? `<div style="margin-top:6px;line-height:1.55">${esc(txt)}</div>` : ''}</div>`; })() : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
     <div class="roles">${roles}</div>${act}${sup}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
 // 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
