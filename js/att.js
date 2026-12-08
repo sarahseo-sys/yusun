@@ -253,13 +253,13 @@ async function openChild(childId) {
     <div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap">
       <span class="tag gold" style="font-size:13px;padding:5px 10px" onclick="openTalent('${c.id}')">달란트 ${S.totals[c.id] || 0} ›</span>
       ${rate != null ? `<span class="tag" style="font-size:13px;padding:5px 10px">최근 출석률 ${rate}%</span>` : ''}
-      ${c.birth_month ? `<span class="tag" style="font-size:13px;padding:5px 10px">🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}</span>` : ed ? `<span class="tag boy" style="font-size:13px;padding:5px 10px;cursor:pointer" onclick="openChildForm('${c.id}')">🎂 생일 등록하기</span>` : '<span class="tag boy" style="font-size:13px;padding:5px 10px">생일 미등록</span>'}
-      ${ed ? `<button class="btn ghost sm" style="margin-left:auto" onclick="openChildForm('${c.id}')">정보 수정</button>` : ''}
+      ${(() => { const t = c.birth_month ? `🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}` : (ed ? '🎂 생일 등록하기' : '생일 미등록'); return ed ? `<button class="tag ${c.birth_month ? '' : 'boy'}" id="bd-chip" style="font-size:13px;padding:5px 10px;cursor:pointer;border:0" onclick="editChildBirth('${c.id}')">${t} ✎</button>` : `<span class="tag" style="font-size:13px;padding:5px 10px">${t}</span>`; })()}
     </div>
-    <div class="card"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>
+    <div id="bd-panel"></div>
+    <div class="card" style="border:1.5px solid var(--warn)"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>
       ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span class="grow">${esc(s.content)}</span>${ed ? `<button class="x ed" title="수정" onclick="editRow('safety_notes','${s.id}','${c.id}',true)">✎</button><button class="x" style="font-size:16px" onclick="delRow('safety_notes','${s.id}','${c.id}',true)">×</button>` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('safety_notes', c.id, '예: 땅콩 알레르기, 계단 주의') : ''}</div>
-    <div class="card"><h3>특이사항</h3><div style="white-space:pre-wrap;font-size:14px">${c.note ? esc(c.note) : '<span class="empty">없음</span>'}</div></div>
+    <div class="card" id="note-card"><div class="row between"><h3>특이사항</h3>${ed ? `<button class="x ed" title="수정" onclick="editChildNote('${c.id}')">✎</button>` : ''}</div><div id="note-body" style="white-space:pre-wrap;font-size:14px">${c.note ? esc(c.note) : '<span class="empty">없음</span>'}</div></div>
     <div class="card"><h3>🙏 기도제목</h3>
       ${(pr.data || []).length ? pr.data.map(p => `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent)" onchange="toggleAnswered('${p.id}', this.checked, '${c.id}')">
         <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}</div></div>
@@ -280,8 +280,39 @@ async function openChild(childId) {
       ${ed ? `<div class="row" style="margin-top:8px"><select id="sib-pick" class="grow"><option value="">형제 고르기 (모든 반)</option>${S.children.filter(x => x.id !== c.id && !(c.family_id && x.family_id === c.family_id)).map(x => `<option value="${x.id}">${esc(x.name)} · ${esc(className(x.class_id))}</option>`).join('')}</select><button class="btn sm" onclick="linkSib('${c.id}')">연결</button></div>
         ${c.family_id ? `<button class="btn warn sm" style="margin-top:8px" onclick="unlinkSib('${c.id}')">이 아이를 형제 연결에서 빼기</button>` : ''}` : ''}</details>
     <details class="card acc" data-sec="att" ${S.openSec.has('att') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('att') : S.openSec.delete('att')"><summary>📅 출석 기록 <span class="sub">최근 ${att.length}주</span></summary>${att.length ? att.map(a => `<div class="list-item"><div class="grow">${fmtDate(a.sunday)}</div><span class="status ${a.present ? 'present' : 'absent'}" style="min-width:52px;padding:4px 0;text-align:center;font-size:12px">${a.present ? '출석' : '결석'}</span></div>`).join('') : '<div class="empty">없음</div>'}</details>
-    ${!ed ? '<div class="sub">보기 전용이에요 (담당 반 아이만 수정할 수 있어요)</div>' : ''}`);
+    ${ed ? `<div class="card row between"><div><h3 style="margin:0">이름·반 관리</h3><div class="sub">이름, 반, 성별을 바꾸거나 명단에서 빼요</div></div><button class="btn ghost sm" style="flex:none" onclick="openChildForm('${c.id}')">정보 수정</button></div>` : '<div class="sub">보기 전용이에요 (담당 반 아이만 수정할 수 있어요)</div>'}`);
 }
+
+// 생일·특이사항은 팝업 없이 그 자리에서 고쳐요 (이름·반·성별은 맨 아래 '정보 수정')
+async function saveChildFields(id, fields) {
+  await q(sb.from('children').update(fields).eq('id', id), '저장했어요');
+  await loadCore(); render(); openChild(id);
+}
+function editChildBirth(id) {
+  const box = document.getElementById('bd-panel'); if (!box) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  const c = childById(id);
+  box.innerHTML = `<div class="card"><div class="sub" style="margin-bottom:6px">생일 (연도는 받지 않아요)</div><div class="grid2">
+    <select id="bd-m"><option value="">월</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${c.birth_month === i + 1 ? 'selected' : ''}>${i + 1}월</option>`).join('')}</select>
+    <select id="bd-d"><option value="">일</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${c.birth_day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></div>
+    <div class="grid2" style="margin-top:8px"><button class="btn ghost sm" id="bd-no">취소</button><button class="btn sm" id="bd-ok">저장</button></div></div>`;
+  document.getElementById('bd-no').onclick = () => { box.innerHTML = ''; };
+  document.getElementById('bd-ok').onclick = () => {
+    const bm = val('bd-m') ? +val('bd-m') : null, bd = bm && val('bd-d') ? +val('bd-d') : null;
+    if (bd && bd > new Date(2024, bm, 0).getDate()) return toast(`${bm}월에는 ${bd}일이 없어요`);
+    saveChildFields(id, { birth_month: bm, birth_day: bd });
+  };
+}
+function editChildNote(id) {
+  const body = document.getElementById('note-body'); if (!body || document.getElementById('note-in')) return;
+  const c = childById(id);
+  body.innerHTML = `<textarea id="note-in" placeholder="성향, 분리불안, 좋아하는 것 등" style="min-height:90px">${esc(c.note)}</textarea>
+    <div class="grid2" style="margin-top:8px"><button class="btn ghost sm" id="note-no">취소</button><button class="btn sm" id="note-ok">저장</button></div>`;
+  document.getElementById('note-in').focus();
+  document.getElementById('note-no').onclick = () => openChild(id);
+  document.getElementById('note-ok').onclick = () => saveChildFields(id, { note: val('note-in') || null });
+}
+
 function addLine(table, childId, ph) {
   return `<div class="row" style="margin-top:8px"><input id="add-${table}" placeholder="${ph}" class="grow"><button class="btn sm" onclick="addRow('${table}','${childId}')">추가</button></div>`;
 }
