@@ -97,7 +97,7 @@ function sundayCard(day, s, label, full, after) {
   const btn = h => h.replace('<span class="sub">미정</span>', '<span class="undecided">미정</span>');
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const valOf = (k) => isClassKey(k) ? classWho(s?.[k] || (k === 'offering_class' ? s?.special_class : null)) : who(s?.[k]);
-  const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><div class="sub">${l}</div><div>${btn(valOf(k))}</div></button>`).join('');
+  const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><span class="sub">${l}</span> <span>${btn(valOf(k))}</span></button>`).join('');
   const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
   const sup = `<div class="act-row"><span class="sub">준비물</span><button class="act-cell grow" onclick="editSupplies('${day}','${fn}')">${s?.supplies ? esc(s.supplies) : '<span class="undecided">미정</span>'}</button></div>`;
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
