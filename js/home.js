@@ -13,10 +13,11 @@ async function viewHome() {
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
   const isSun = sun === ymd(new Date());          // 오늘이 주일일 때만 '이번 주일'을 보여줌
   const next = isSun ? addDays(sun, 7) : sun;      // 월~토에는 다가오는 주일이 '다음 주일'
-  const [sermon, tasks, recentAtt] = await Promise.all([
+  const [sermon, tasks, recentAtt, pgAll] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
     sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday()),
+    sb.from('sundays').select('*').gte('sunday', next).lte('sunday', PAGER_LAST), // 넘겨 볼 주일을 한 번에 받아 두면 넘길 때 기다림이 없고, 카드 높이도 미리 맞출 수 있어요
   ]);
   const plan = d => (sermon.data || []).find(x => x.sunday === d);
   S.sunday = plan(sun);
@@ -49,7 +50,7 @@ async function viewHome() {
   view().innerHTML = topbar('홈') + `
     ${pendingBanner}
     ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
-    <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries((sermon.data || []).map(x => [x.sunday, x])) }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
+    <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries([...(pgAll.data || []), ...(sermon.data || [])].map(x => [x.sunday, x])), full: !pgAll.error }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
     ${(() => {
       // 내 할 일: 나에게 맡겨졌거나 내 사역(또는 전체)에 걸린 준비 + 이번 주일 내 담당
       const mine = t => t.assignee === S.me.id || (!t.assignee && (!t.duty || myDuties.includes(t.duty)));
@@ -113,7 +114,7 @@ const pgWeeks = (a, b) => Math.round((parse(b) - parse(a)) / 864e5 / 7);
 function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
 function pagerInner(day, row) {
   const a = S.pager.anchor, i = pgWeeks(a, day) + 1, n = pgWeeks(a, PAGER_LAST) + 1;
-  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}/${n}</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 다음 주일로 · ${i}/${n}</button>`;
+  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}/${n}</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 처음으로 (${fmtDate(a)}) · ${i}/${n}</button>`;
   return sundayCard(day, row, day === a ? '다음 주일' : '주일', true, viewHome)
     + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;
 }
@@ -121,15 +122,43 @@ async function pageSunday(d) {
   const P = S.pager; if (!P) return;
   const day = d === 0 ? P.anchor : addDays(P.day, 7 * d);
   if (day < P.anchor || day > PAGER_LAST || day === P.day) return;
-  if (!(day in P.rows)) { const { data } = await sb.from('sundays').select('*').eq('sunday', day).maybeSingle(); P.rows[day] = data || undefined; }
+  if (!P.full && !(day in P.rows)) { const { data } = await sb.from('sundays').select('*').eq('sunday', day).maybeSingle(); P.rows[day] = data || undefined; }
   const box = document.getElementById('sun-pager'); if (!box) return;
   P.day = day; S.pagerDay = day;
   box.innerHTML = pagerInner(day, P.rows[day]);
   box.dataset.noswipe = day > P.anchor ? '1' : '';
   box.classList.remove('pg-l', 'pg-r'); void box.offsetWidth; box.classList.add(d > 0 ? 'pg-l' : 'pg-r');
 }
+// 활동·준비물 칸 글이 길어 여러 줄이 될 때: 두세 글자만 넘쳐 줄이 바뀌면 글자 간격을 살짝 좁혀 한 줄 줄이고, 2줄 이상이면 줄 간격을 좁혀요
+function fitCells(root = document) {
+  root.querySelectorAll('.act-cell').forEach(el => {
+    el.style.letterSpacing = ''; el.style.lineHeight = '';
+    const lines = () => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      const tops = [...r.getClientRects()].filter(x => x.width).map(x => x.top).sort((a, b) => a - b);
+      return tops.reduce((n, t, i) => n + (i && t - tops[i - 1] > 8 ? 1 : 0), tops.length ? 1 : 0);
+    };
+    let n = lines(); if (n < 2) return;
+    const n0 = n;
+    for (const ls of [-0.01, -0.02, -0.03, -0.04, -0.05, -0.06]) { el.style.letterSpacing = ls + 'em'; n = lines(); if (n < n0) break; }
+    if (n >= n0) { el.style.letterSpacing = ''; n = n0; }
+    if (n >= 2) el.style.lineHeight = '1.3';
+  });
+}
+new MutationObserver(() => { clearTimeout(window._fitT); window._fitT = setTimeout(() => fitCells(), 30); }).observe(document.body, { childList: true, subtree: true });
+window.addEventListener('resize', () => fitCells());
+// 넘기는 모든 주일 카드를 눈에 안 보이게 미리 그려서 가장 큰 높이를 재고, 카드 높이를 그 값으로 고정해요 (넘길 때 커졌다 작아졌다 하지 않게)
+function fixPagerHeight(el) {
+  const P = S.pager; if (!P) return;
+  const probe = document.createElement('div'); probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${el.clientWidth}px;pointer-events:none`; probe.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(probe); let max = 0;
+  for (let d = P.anchor; d <= PAGER_LAST; d = addDays(d, 7)) { probe.innerHTML = sundayCard(d, P.rows[d], '주일', true, viewHome); fitCells(probe); max = Math.max(max, probe.firstElementChild.offsetHeight); }
+  probe.remove(); sundayCard(P.day, P.rows[P.day], '', true, viewHome); // sunMap을 화면 상태로 되돌림
+  if (max) el.style.setProperty('--pgh', max + 'px');
+}
 function bindPager() {
   const el = document.getElementById('sun-pager'); if (!el) return; let st = null;
+  fixPagerHeight(el);
   el.addEventListener('touchstart', e => { const t = e.touches[0]; st = e.touches.length === 1 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
   el.addEventListener('touchend', e => {
     if (!st) return; const t = e.changedTouches[0], dx = t.clientX - st.x, dy = Math.abs(t.clientY - st.y), ms = Date.now() - st.at; st = null;
