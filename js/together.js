@@ -81,7 +81,33 @@ async function viewCal() {
   const today = ymd(new Date());
   const { data: up } = await sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).order('day').limit(3);
   S.upcoming = up || [];
-  view().innerHTML = topbar('일정') + calendarCard() + upcomingCard() + taskCard();
+  view().innerHTML = topbar('일정') + calendarCard() + upcomingCard() + taskCard() + curriculumCard();
+}
+// 2027년 커리큘럼(주일별 설교·핵심구절·활동·담당)을 엑셀로 받기. 앱에 있는 현재 내용 그대로라서 선생님이 고친 것도 반영돼요
+function curriculumCard() {
+  return `<div class="card"><h3>📚 2027 커리큘럼</h3><div class="sub" style="margin:4px 0 10px">1년치 설교·핵심구절·예배 후 활동·담당을 엑셀 한 장으로 받아요. 지금 앱에 있는 내용 그대로예요.</div>
+    <button class="btn ghost" style="width:100%" id="cur-xlsx" onclick="downloadCurriculum(this)">2027 커리큘럼 엑셀로 받기</button></div>`;
+}
+async function downloadCurriculum(btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '만드는 중…';
+  try {
+    if (!window.XLSX) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }
+    const { data, error } = await sb.from('sundays').select('*').gte('sunday', '2027-01-01').lte('sunday', '2027-12-31').order('sunday');
+    if (error) throw error;
+    const rows = (data || []).map(s => {
+      const m = /^(\d+)과\s*(.*)$/.exec(s.title || ''), v = VERSES[s.sunday];
+      return { 날짜: s.sunday, 과: m ? m[1] + '과' : '', 제목: m ? m[2] : (s.title || ''), 본문: s.scripture || '', 핵심구절: v ? v[0] : (s.memory_verse || ''), 핵심구절_말씀: v ? v[1] : '',
+        활동: s.activity || '', 준비물: s.supplies || '', 진행방법: s.guide_how || '', 시간_분: s.guide_minutes || '', 연령별팁: s.guide_tips || '', 주의사항: s.guide_caution || '',
+        기도: s.prayer_by ? teacherName(s.prayer_by) + ' T' : '', 특송헌금: (s.offering_class || s.special_class) ? className(s.offering_class || s.special_class) : '', 활동담당: s.activity_by ? teacherName(s.activity_by) + ' T' : '',
+        활동상태: !s.activity ? '' : s.guide_idea ? '아이디어(미확정)' : '확정' };
+    });
+    if (!rows.length) { toast('2027년 주일 정보가 아직 없어요'); return; }
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [12, 6, 30, 16, 14, 50, 26, 40, 60, 8, 40, 30, 10, 10, 10, 16].map(w => ({ wch: w }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '2027 커리큘럼');
+    XLSX.writeFile(wb, '2027_유치부_커리큘럼.xlsx'); toast('엑셀을 받았어요');
+  } catch (e) { toast('엑셀을 만들지 못했어요. 잠시 후 다시 시도해 주세요'); }
+  finally { btn.disabled = false; btn.textContent = old; }
 }
 // 다가오는 일정 3개: 달력을 넘기지 않아도 바로 보여요. 누르면 그날로 달력이 이동해요
 function upcomingCard() {

@@ -97,13 +97,14 @@ function sundayCard(day, s, label, full, after) {
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const valOf = (k) => isClassKey(k) ? classWho(s?.[k] || (k === 'offering_class' ? s?.special_class : null)) : who(s?.[k]);
   const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><span class="sub">${l}</span><span>${btn(valOf(k))}</span></button>`).join('');
-  const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
+  const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}${s?.activity && s.guide_idea ? ' <span class="idea-badge">💡 아이디어</span>' : ''}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
   const sup = `<div class="act-row"><span class="sub">준비물</span><button class="act-cell grow" onclick="editSupplies('${day}','${fn}')">${s?.supplies ? esc(s.supplies) : '<span class="undecided">미정</span>'}</button></div>`;
+  const gd = s?.guide_how ? `<button class="btn ghost sm guide-btn" onclick="openGuide('${day}','${fn}')">활동 방법 보기</button>` : '';
   return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
       ${full && (s.memory_verse || VERSES[day]) ? (() => { const v = VERSES[day], ref = v ? v[0] : s.memory_verse; const txt = v ? v[1] : ''; return `<div class="verse">핵심구절 · ${esc(ref)}${txt ? `<div style="margin-top:6px;line-height:1.55">${esc(txt)}</div>` : ''}</div>`; })() : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
-    <div class="roles">${roles}</div>${act}${sup}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
+    <div class="roles">${roles}</div>${act}${sup}${gd}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
 // 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
 const PICK_LABEL = { prayer_by: '기도', offering_class: '특송·헌금 (같은 반이 함께)', activity_by: '활동 담당' };
@@ -176,6 +177,43 @@ function editSupplies(day, fn) {
   const save = () => (keepOpenDay = day, saveSundayFields(day, { supplies: inp.value.trim() || null }, fn));
   document.getElementById('rs-ok-' + day).onclick = save;
   inp.onkeydown = e => { if (e.key === 'Enter') save(); };
+}
+// 예배 후 활동 가이드: 진행 방법·연령별 팁·주의사항. 승인된 모든 선생님이 수정, 회의에서 정해지면 '확정'으로 표시(💡 표시가 사라짐)
+function openGuide(day, fn) {
+  const s = sunMap[day] || {}; if (!s.guide_how) return;
+  const sec = (t, b) => b ? `<div><div class="sub" style="margin:10px 0 3px">${t}</div><div style="white-space:pre-wrap;line-height:1.55">${esc(b)}</div></div>` : '';
+  modal(esc(s.activity || '예배 후 활동'), `<div class="stack">
+    ${s.guide_idea ? '<div class="idea-note">💡 아직 확정된 활동이 아니에요. 교사 회의 후에 정해져요.</div>' : ''}
+    <div class="sub">${fmtDate(day)} · ${esc(s.title || '')}${s.guide_minutes ? ` · 약 ${s.guide_minutes}분` : ''}</div>
+    ${sec('준비물', s.supplies)}${sec('진행 방법', s.guide_how)}${sec('연령별 팁', s.guide_tips)}${sec('주의사항', s.guide_caution)}
+    <div class="grid2" style="margin-top:8px"><button class="btn ghost" id="gd-edit">내용 수정</button><button class="btn ${s.guide_idea ? '' : 'ghost'}" id="gd-flag">${s.guide_idea ? '확정으로 표시' : '다시 아이디어로'}</button></div></div>`);
+  document.getElementById('gd-edit').onclick = () => editGuide(day, fn);
+  document.getElementById('gd-flag').onclick = async () => {
+    if (s.guide_idea && !(await askForm('이 활동을 확정할까요?', [], '확정'))) return;
+    await saveGuide(day, { guide_idea: !s.guide_idea }, fn, s.guide_idea ? '확정했어요. 💡 표시가 사라졌어요' : '다시 아이디어로 바꿨어요');
+  };
+}
+async function saveGuide(day, fields, fn, msg) {
+  const { error } = await sb.from('sundays').update(Object.assign({ updated_by: S.me.id, updated_at: new Date().toISOString() }, fields)).eq('sunday', day);
+  if (error) return toast('저장하지 못했어요. 다시 시도해 주세요');
+  toast(msg || '저장했어요'); closeModal(true); await window[fn](); openGuide(day, fn);
+}
+async function editGuide(day, fn) {
+  const s = sunMap[day] || {};
+  const v = await askForm('활동 내용 수정', [
+    { id: 'activity', label: '활동 이름', value: s.activity, max: 60 },
+    { id: 'supplies', label: '준비물', type: 'textarea', rows: 70, value: s.supplies },
+    { id: 'how', label: '진행 방법', type: 'textarea', rows: 140, value: s.guide_how },
+    { id: 'min', label: '시간 (분)', value: s.guide_minutes ?? '', max: 3 },
+    { id: 'tips', label: '연령별 팁', type: 'textarea', rows: 80, value: s.guide_tips },
+    { id: 'caut', label: '주의사항', type: 'textarea', rows: 60, value: s.guide_caution }]);
+  if (!v) return;
+  const min = v.min === '' ? null : +v.min;
+  if (min !== null && !(min >= 1 && min <= 180)) return toast('시간은 1~180분으로 적어 주세요');
+  const cur = { activity: v.activity || null, supplies: v.supplies || null, guide_how: v.how || null, guide_minutes: min, guide_tips: v.tips || null, guide_caution: v.caut || null };
+  const fields = {}; Object.entries(cur).forEach(([k, x]) => { if ((x ?? null) !== (s[k] ?? null)) fields[k] = x; });
+  if (!Object.keys(fields).length) return toast('바뀐 내용이 없어요');
+  await saveGuide(day, fields, fn);
 }
 async function doneTask(id, done) { await q(sb.from('tasks').update({ done, done_by: done ? S.me.id : null }).eq('id', id), done ? '완료! 아래 완료 목록으로 옮겼어요' : '다시 할 일로 돌렸어요'); }
 // 완료 후 7일 지난 항목은 화면에서도 숨김 (서버에서 매일 자동 삭제)
