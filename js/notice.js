@@ -95,7 +95,7 @@ viewHome = async function () {
   if (S.tab !== 'home') return;
   document.getElementById('notice-card')?.remove();
   const anchor = document.getElementById('fold-card');
-  if (!anchor) return;
+  if (!anchor || !noticeRows.length) return; // 글이 없으면 카드를 숨겨요
   const el = document.createElement('div'); el.className = 'card'; el.id = 'notice-card';
   const isNew = x => x.created_by !== S.me.id && !noticeReadSet.has(x.id);
   const shown = [...noticeRows.filter(isNew), ...noticeRows.filter(x => !isNew(x))].slice(0, 3);
