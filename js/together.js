@@ -146,6 +146,13 @@ function monthListCard(y, m) {
   items.sort((a, b) => a.go.localeCompare(b.go) || a.k - b.k);
   return `<div class="card" id="month-list"><h3>📋 ${m}월 일정</h3>${items.length ? items.map(it => `<div class="list-item ml-row" onclick="S.calDay='${it.go}';viewCal()"><span class="ml-date">${it.date}</span><div class="grow">${it.icon} ${esc(it.label)}${it.sub ? `<div class="sub">${esc(it.sub)}</div>` : ''}</div></div>`).join('') : '<div class="empty">이 달은 등록된 일정이 없어요</div>'}</div>`;
 }
+// 달력에서 주일을 고르면 평소엔 한 줄(제목)만 보이고, 누르면 주일 카드가 펼쳐져요. 홈에서 카드 제목을 눌러 오면 펼쳐진 채로 열려요
+function calSundayBlock(day) {
+  const s = S.sundays.find(x => x.sunday === day), open = S.calSunOpen === day;
+  return `<button class="card cal-sun-line" onclick="toggleCalSunday('${day}')"><span>📖 <b>${fmtDate(day)} 주일</b> · ${s && s.title ? esc(s.title) : '<span class="sub">설교 미입력</span>'}</span><span class="sub">${open ? '▴' : '▾'}</span></button>`
+    + (open ? sundayCard(day, s, '주일', true, viewCal) : '');
+}
+function toggleCalSunday(day) { S.calSunOpen = S.calSunOpen === day ? null : day; viewCal(); }
 function calendarCard() {
   const [y, m] = S.calMonth.split('-').map(Number);
   const first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
@@ -172,8 +179,8 @@ function calendarCard() {
     ${sel.length ? '' : '<div class="empty">이날은 일정이 없어요</div>'}
     <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div>
     ${noDay.length ? `<div class="sub" style="margin-top:6px">${m}월 생일(날짜 미입력): ${noDay.map(c => esc(c.name)).join(', ')}</div>` : ''}</div>
-    ${monthListCard(y, m)}
-    ${isSun ? sundayCard(S.calDay, S.sundays.find(x => x.sunday === S.calDay), '주일', true, viewCal) : ''}</div>`;
+    ${isSun ? calSundayBlock(S.calDay) : ''}
+    ${monthListCard(y, m)}</div>`;
 }
 function openEvent(day, id) {
   const ev = id ? S.events.find(x => x.id === id) : null;

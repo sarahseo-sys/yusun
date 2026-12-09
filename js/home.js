@@ -181,7 +181,7 @@ function bindPager() {
   el.addEventListener('touchcancel', () => { st = null; }, { passive: true });
 }
 // 홈 주일 카드 제목을 누르면 일정 탭의 달력이 그 주일로 열려요
-function goSundayCal(day) { S.calDay = day; S.calMonth = day.slice(0, 7); S.tab = 'cal'; render(); window.scrollTo(0, 0); }
+function goSundayCal(day) { S.calSunOpen = day; S.calDay = day; S.calMonth = day.slice(0, 7); S.tab = 'cal'; render(); window.scrollTo(0, 0); }
 // 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
 const PICK_LABEL = { prayer_by: '기도', offering_class: '특송·헌금 (같은 반이 함께)', activity_by: '활동 담당' };
 function editRole(day, key, fn) {
