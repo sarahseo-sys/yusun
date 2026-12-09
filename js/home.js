@@ -14,7 +14,7 @@ async function viewHome() {
   const isSun = sun === ymd(new Date());          // 오늘이 주일일 때만 '이번 주일'을 보여줌
   const next = isSun ? addDays(sun, 7) : sun;      // 월~토에는 다가오는 주일이 '다음 주일'
   const [sermon, tasks, recentAtt] = await Promise.all([
-    sb.from('sundays').select('*').in('sunday', [sun, next]),
+    sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
     sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday()),
   ]);
@@ -49,7 +49,7 @@ async function viewHome() {
   view().innerHTML = topbar('홈') + `
     ${pendingBanner}
     ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
-    ${sundayCard(next, plan(next), '다음 주일', isSun ? false : true, viewHome)}
+    <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries((sermon.data || []).map(x => [x.sunday, x])) }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
     ${(() => {
       // 내 할 일: 나에게 맡겨졌거나 내 사역(또는 전체)에 걸린 준비 + 이번 주일 내 담당
       const mine = t => t.assignee === S.me.id || (!t.assignee && (!t.duty || myDuties.includes(t.duty)));
@@ -78,6 +78,7 @@ async function viewHome() {
     </div>
   `;
   keepOpenDay = null;
+  bindPager();
   checkNoticePopup();
 }
 
@@ -100,12 +101,45 @@ function sundayCard(day, s, label, full, after) {
   const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}${s?.activity && s.guide_idea ? ' <span class="idea-badge">💡 아이디어</span>' : ''}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
   const sup = `<div class="act-row"><span class="sub">준비물</span><button class="act-cell grow" onclick="editSupplies('${day}','${fn}')">${s?.supplies ? esc(s.supplies) : '<span class="undecided">미정</span>'}</button></div>`;
   const gd = s?.guide_how ? `<button class="btn ghost sm guide-btn" onclick="openGuide('${day}','${fn}')">활동 방법 보기</button>` : '';
-  return `<div class="card"><div class="row between"><h3>📖 ${label} · ${fmtDate(day)}</h3>${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
+  return `<div class="card"><div class="row between">${after === viewHome ? `<h3 class="cal-link" onclick="goSundayCal('${day}')">📖 ${label} · ${fmtDate(day)} <span class="sub">›</span></h3>` : `<h3>📖 ${label} · ${fmtDate(day)}</h3>`}${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
       ${full && (s.memory_verse || VERSES[day]) ? (() => { const v = VERSES[day], ref = v ? v[0] : s.memory_verse; const txt = v ? v[1] : ''; return `<div class="verse">핵심구절 · ${esc(ref)}${txt ? `<div style="margin-top:6px;line-height:1.55">${esc(txt)}</div>` : ''}</div>`; })() : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
     <div class="roles">${roles}</div>${act}${sup}${gd}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
+// 홈 '다음 주일' 카드: 왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주 (다음 주일 ~ 2027년 마지막 주일). 아래 ‹ › 버튼과 '다음 주일로' 버튼으로도 넘겨요
+const PAGER_LAST = '2027-12-26';
+const pgWeeks = (a, b) => Math.round((parse(b) - parse(a)) / 864e5 / 7);
+function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
+function pagerInner(day, row) {
+  const a = S.pager.anchor, i = pgWeeks(a, day) + 1, n = pgWeeks(a, PAGER_LAST) + 1;
+  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}/${n}</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 다음 주일로 · ${i}/${n}</button>`;
+  return sundayCard(day, row, day === a ? '다음 주일' : '주일', true, viewHome)
+    + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;
+}
+async function pageSunday(d) {
+  const P = S.pager; if (!P) return;
+  const day = d === 0 ? P.anchor : addDays(P.day, 7 * d);
+  if (day < P.anchor || day > PAGER_LAST || day === P.day) return;
+  if (!(day in P.rows)) { const { data } = await sb.from('sundays').select('*').eq('sunday', day).maybeSingle(); P.rows[day] = data || undefined; }
+  const box = document.getElementById('sun-pager'); if (!box) return;
+  P.day = day; S.pagerDay = day;
+  box.innerHTML = pagerInner(day, P.rows[day]);
+  box.dataset.noswipe = day > P.anchor ? '1' : '';
+  box.classList.remove('pg-l', 'pg-r'); void box.offsetWidth; box.classList.add(d > 0 ? 'pg-l' : 'pg-r');
+}
+function bindPager() {
+  const el = document.getElementById('sun-pager'); if (!el) return; let st = null;
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; st = e.touches.length === 1 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!st) return; const t = e.changedTouches[0], dx = t.clientX - st.x, dy = Math.abs(t.clientY - st.y), ms = Date.now() - st.at; st = null;
+    if (ms > 800 || Math.abs(dx) < 60 || dy > Math.abs(dx) * 0.6) return;
+    if (dx < 0) pageSunday(1); else if (S.pager && S.pager.day > S.pager.anchor) pageSunday(-1);
+  }, { passive: true });
+  el.addEventListener('touchcancel', () => { st = null; }, { passive: true });
+}
+// 홈 주일 카드 제목을 누르면 일정 탭의 달력이 그 주일로 열려요
+function goSundayCal(day) { S.calDay = day; S.calMonth = day.slice(0, 7); S.tab = 'cal'; render(); window.scrollTo(0, 0); }
 // 담당 칸을 누르면 그 자리에 선택지가 펼쳐지고, 고르면 바로 저장돼요 (그 칸만 저장해서 다른 사람이 정한 칸을 덮어쓰지 않음)
 const PICK_LABEL = { prayer_by: '기도', offering_class: '특송·헌금 (같은 반이 함께)', activity_by: '활동 담당' };
 function editRole(day, key, fn) {

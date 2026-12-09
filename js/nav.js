@@ -12,7 +12,7 @@
   let st = null;
   const blocked = el => {
     for (; el && el !== document.body; el = el.parentElement) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.dataset?.noswipe) return true; // 홈 주일 카드를 다른 주로 넘긴 상태에서는 오른쪽 밀기를 '이전 주'에 써요
       const ox = getComputedStyle(el).overflowX;
       if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 2) return true;
     }
