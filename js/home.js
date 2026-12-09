@@ -105,7 +105,7 @@ function sundayCard(day, s, label, full, after) {
   return `<div class="card"><div class="row between">${after === viewHome ? `<h3 class="cal-link" onclick="goSundayCal('${day}')">📖 ${label} · ${fmtDate(day)} <span class="sub">›</span></h3>` : `<h3>📖 ${label} · ${fmtDate(day)}</h3>`}${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
     ${s && s.title ? `<div class="big" style="font-size:${full ? 18 : 16}px">${esc(s.title)}</div>
       ${s.scripture ? `<div class="sub" style="margin:4px 0 6px">본문 ${esc(s.scripture)}</div>` : ''}
-      ${full && (s.memory_verse || VERSES[day]) ? (() => { const v = VERSES[day], ref = v ? v[0] : s.memory_verse; const txt = v ? v[1] : ''; return `<div class="verse">핵심구절 · ${esc(ref)}${txt ? `<div style="margin-top:6px;line-height:1.55">${esc(txt)}</div>` : ''}</div>`; })() : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
+      ${full && (s.memory_verse || VERSES[day]) ? (() => { const v = VERSES[day], ref = v ? v[0] : s.memory_verse; const txt = v ? v[1] : ''; return `<div class="verse" onclick="toggleVerse(this)">핵심구절 · ${esc(ref)}${txt ? `<div class="verse-txt">${esc(txt)}</div><div class="verse-more">더보기 ▾</div>` : ''}</div>`; })() : ''}` : '<div class="empty">아직 설교가 올라오지 않았어요</div>'}
     <div class="roles">${roles}</div>${act}${sup}${gd}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
 // 홈 '다음 주일' 카드: 왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주 (다음 주일 ~ 2027년 마지막 주일). 아래 ‹ › 버튼과 '다음 주일로' 버튼으로도 넘겨요
@@ -130,7 +130,16 @@ async function pageSunday(d) {
   box.classList.remove('pg-l', 'pg-r'); void box.offsetWidth; box.classList.add(d > 0 ? 'pg-l' : 'pg-r');
 }
 // 활동·준비물 칸 글이 길어 여러 줄이 될 때: 두세 글자만 넘쳐 줄이 바뀌면 글자 간격을 살짝 좁혀 한 줄 줄이고, 2줄 이상이면 줄 간격을 좁혀요
+// 핵심구절 말씀은 3줄까지만 보이고, 더 길면 '더보기'를 눌러 그 자리에서 펼쳐요 (카드가 너무 커지지 않게)
+function fitVerses(root = document) {
+  root.querySelectorAll('.verse-txt:not(.open)').forEach(el => el.parentElement.classList.toggle('has-more', el.scrollHeight > el.clientHeight + 1));
+}
+function toggleVerse(box) {
+  const t = box.querySelector('.verse-txt'); if (!t || !box.classList.contains('has-more')) return;
+  t.classList.toggle('open'); box.querySelector('.verse-more').textContent = t.classList.contains('open') ? '접기 ▴' : '더보기 ▾';
+}
 function fitCells(root = document) {
+  fitVerses(root);
   root.querySelectorAll('.act-cell').forEach(el => {
     el.style.letterSpacing = ''; el.style.lineHeight = '';
     const lines = () => {
