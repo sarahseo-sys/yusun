@@ -132,6 +132,20 @@ function dayItems(d) {
   S.children.filter(c => c.birth_month === m && c.birth_day === dd).forEach(c => out.push({ kind: 'kb', label: `${c.name}(${className(c.class_id)}) 생일` }));
   return out;
 }
+// 달력 아래: 그달의 설교 아닌 일정(일정·생일)을 날짜를 고르지 않아도 날짜순으로 모두 보여줘요. 누르면 그날이 선택돼요
+function monthListCard(y, m) {
+  const ym = `${y}-${String(m).padStart(2, '0')}`, mStart = `${ym}-01`, mEnd = ymd(new Date(y, m, 0));
+  const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`, wk = d => '일월화수목금토'[parse(d).getDay()];
+  const items = [];
+  S.events.forEach(e => { const end = e.end_day || e.day; if (end < mStart || e.day > mEnd) return; const go = e.day < mStart ? mStart : e.day;
+    items.push({ go, k: 0, date: end !== e.day ? `${md(e.day)}~${md(end)}` : `${md(e.day)} (${wk(e.day)})`, icon: '📌', label: e.title, sub: e.memo }); });
+  // 생일은 아이마다 흩어 놓지 않고, 그달 '생일파티'(첫 주일 예배 중) 한 줄로 묶어요. 날짜를 안 적은 아이도 같이 들어가요
+  const bt = S.teachers.filter(t => t.approved && t.birth_month === m), bk = S.children.filter(c => c.birth_month === m);
+  if (bt.length || bk.length) { const fs = firstSunday(y, m);
+    items.push({ go: fs, k: 1, date: `${md(fs)} (일)`, icon: '🎂', label: `${m}월 생일파티 · ${bt.length + bk.length}명`, sub: [...bt.map(t => `🎉 ${t.name} T`), ...bk.map(c => `${c.name}(${className(c.class_id)})`)].join(', ') }); }
+  items.sort((a, b) => a.go.localeCompare(b.go) || a.k - b.k);
+  return `<div class="card" id="month-list"><h3>📋 ${m}월 일정</h3>${items.length ? items.map(it => `<div class="list-item ml-row" onclick="S.calDay='${it.go}';viewCal()"><span class="ml-date">${it.date}</span><div class="grow">${it.icon} ${esc(it.label)}${it.sub ? `<div class="sub">${esc(it.sub)}</div>` : ''}</div></div>`).join('') : '<div class="empty">이 달은 등록된 일정이 없어요</div>'}</div>`;
+}
 function calendarCard() {
   const [y, m] = S.calMonth.split('-').map(Number);
   const first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
@@ -158,6 +172,7 @@ function calendarCard() {
     ${sel.length ? '' : '<div class="empty">이날은 일정이 없어요</div>'}
     <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div>
     ${noDay.length ? `<div class="sub" style="margin-top:6px">${m}월 생일(날짜 미입력): ${noDay.map(c => esc(c.name)).join(', ')}</div>` : ''}</div>
+    ${monthListCard(y, m)}
     ${isSun ? sundayCard(S.calDay, S.sundays.find(x => x.sunday === S.calDay), '주일', true, viewCal) : ''}</div>`;
 }
 function openEvent(day, id) {

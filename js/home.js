@@ -37,11 +37,12 @@ async function viewHome() {
   let contacts = [];
   if (absent.length) contacts = (await sb.from('absence_contacts').select('*').in('child_id', absent.map(c => c.id)).gte('created_at', days[0] + 'T00:00:00+09:00').order('created_at', { ascending: false })).data || [];
   const contactOf = id => contacts.find(x => x.child_id === id);
-  const month = new Date().getMonth() + 1, nextMonth = month % 12 + 1;
+  const month = new Date().getMonth() + 1, nextMonth = month % 12 + 1, thisYear = new Date().getFullYear();
   const bdayGroup = m => {
     const kids = S.children.filter(c => c.birth_month === m).sort((a, b) => (a.birth_day || 99) - (b.birth_day || 99));
     const ts = S.teachers.filter(t => t.approved && t.birth_month === m).sort((a, b) => a.birth_day - b.birth_day);
-    return { m, kids, ts };
+    const party = firstSunday(m >= month ? thisYear : thisYear + 1, m); // 생일파티는 매월 첫 주일 예배 중에
+    return { m, kids, ts, party, soon: partySoon(party) };
   };
   const bdays = [bdayGroup(month), bdayGroup(nextMonth)].filter(g => g.kids.length || g.ts.length);
 
@@ -71,9 +72,8 @@ async function viewHome() {
         ${k ? `<div class="sub">✔ ${fmtTime(k.created_at)} ${esc(teacherName(k.created_by))} T ${k.method ? esc(k.method) : '연락'}${k.memo ? ' · ' + esc(k.memo) : ''}</div>` : '<div class="sub">아직 아무도 연락하지 않았어요</div>'}</div>
         ${k ? (k.created_by === S.me.id || isAdmin() ? `<button class="cancel-link" onclick="undoContact('${k.id}')">취소</button>` : '') : `<button class="btn ghost sm" style="flex:none" onclick="markContact('${c.id}')">연락함</button>`}</div>`; }).join('')}</div>` : ''}
     <div class="card fold-card" id="fold-card">
-      <details id="fold-task"><summary class="row between" onclick="event.preventDefault();S.tab='cal';render()"><span>🧺 준비할 일 전체</span><span class="sub">${allTasks.filter(t => !t.done).length}건 ›</span></summary></details>
       <details id="fold-pray" hidden><summary class="row between"><span>🙏 반별 기도제목</span><span class="sub" id="fold-pray-n"></span></summary></details>
-      ${bdays.length ? `<details id="fold-bday"><summary class="row between"><span>🎂 ${month}월·${nextMonth}월 생일</span><span class="sub">${bdays.reduce((n, g) => n + g.kids.length + g.ts.length, 0)}명 ›</span></summary>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월${g.m === month ? ' · 이번 달' : ' · 다음 달'}</div>
+      ${bdays.length ? `<details id="fold-bday" ${bdays.some(g => g.soon) ? 'open' : ''}><summary class="row between"><span>🎂 ${month}월·${nextMonth}월 생일파티</span><span class="sub">${bdays.reduce((n, g) => n + g.kids.length + g.ts.length, 0)}명 ›</span></summary>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월 생일파티${g.soon ? ' <span class="tag warn">이번 주</span>' : ''}</div>
       ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${t.birth_month}/${t.birth_day}</span>`).join('')}
       ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</details>` : ''}
     </div>
@@ -83,6 +83,10 @@ async function viewHome() {
   checkNoticePopup();
 }
 
+// 그 달의 첫 주일 (생일파티를 하는 날)
+// 생일파티 주간(파티 하는 주일의 월요일부터 그 주일까지)이면 true — 홈 생일 줄을 펼쳐 보여줘요
+function partySoon(party, today = ymd(new Date())) { const n = Math.round((parse(party) - parse(today)) / 864e5); return n >= 0 && n <= 6; }
+function firstSunday(y, m) { const d = new Date(y, m - 1, 1); d.setDate(1 + (7 - d.getDay()) % 7); return ymd(d); }
 // ---------- 주일 계획 (설교 + 예배 순서 담당) ----------
 // 기도는 선생님, 특송·헌금은 반(그 반 담임·보조가 준비)
 const ROLES = [['prayer_by', '기도'], ['offering_class', '특송·헌금']]; // 특송·헌금은 한 세트: 같은 반이 맡음 (저장할 때 special_class에도 같은 값)
