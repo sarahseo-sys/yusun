@@ -115,9 +115,12 @@ function sundayCard(day, s, label, full, after) {
 // 홈 '다음 주일' 카드: 왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주 (다음 주일 ~ 2027년 마지막 주일). 아래 ‹ › 버튼과 '다음 주일로' 버튼으로도 넘겨요
 const PAGER_LAST = '2027-12-26';
 const pgWeeks = (a, b) => Math.round((parse(b) - parse(a)) / 864e5 / 7);
+// 주일 번호는 해마다 새로 세요: 2026년은 2025-12-28~2026-12-27(53주), 2027년은 2027-01-03~2027-12-26(52주)
+const PG_YEARS = [['2025-12-28', '2026-12-27'], ['2027-01-03', '2027-12-26']];
+function weekNo(day) { const y = PG_YEARS.find(([f, l]) => day >= f && day <= l) || PG_YEARS[1]; return [pgWeeks(y[0], day) + 1, pgWeeks(y[0], y[1]) + 1]; }
 function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
 function pagerInner(day, row) {
-  const a = S.pager.anchor, i = pgWeeks(a, day) + 1, n = pgWeeks(a, PAGER_LAST) + 1;
+  const a = S.pager.anchor, [i, n] = weekNo(day);
   const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 처음으로 (${fmtDate(a)}) · ${i}번째 / 총 ${n}주</button>`;
   return sundayCard(day, row, day === a ? '다음 주일' : '주일', true, viewHome)
     + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;

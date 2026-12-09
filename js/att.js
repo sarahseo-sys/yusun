@@ -31,7 +31,7 @@ async function viewAtt() {
   view().innerHTML = topbar('출석', canAdd ? '<button class="btn ghost sm" onclick="openChildForm()">+ 아이</button>' : '') + `
     <div class="card row between">
       <button class="btn ghost sm" onclick="S.attDate=addDays(S.attDate,-7);viewAtt()">◀</button>
-      <div style="text-align:center"><div class="name">${fmtDate(date)} 주일</div><div class="sub">${date === lastSunday() ? '이번 주' : ''}</div></div>
+      <button class="cal-title" style="text-align:center" aria-label="날짜 골라서 이동" onclick="openAttDate()"><div class="name">${fmtDate(date)} 주일 ▾</div><div class="sub">${date === lastSunday() ? '이번 주' : '눌러서 다른 날짜 고르기'}</div></button>
       <button class="btn ghost sm" ${date >= lastSunday() ? 'disabled' : ''} onclick="S.attDate=addDays(S.attDate,7);viewAtt()">▶</button>
     </div>
     <input id="att-q" placeholder="🔍 아이 이름 검색 (모든 반)" value="${esc(S.attQuery)}" style="margin-bottom:10px" oninput="S.attQuery=this.value;showKidSearch()">
@@ -386,3 +386,15 @@ async function editGuardian(id, childId) {
   openChild(childId);
 }
 async function toggleAnswered(id, answered, childId) { await q(sb.from('prayer_requests').update({ answered }).eq('id', id), answered ? '응답됨 🙌' : null); openChild(childId); }
+
+// 출석 날짜 바로 가기: 달을 고르면 그 달 주일이 나열돼요 (미래 주일은 제외)
+function openAttDate(ym) {
+  const last = lastSunday(), lastYm = last.slice(0, 7), first = '2026-01';
+  ym = ym || S.attDate.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number), mv = k => ymd(new Date(y, m - 1 + k, 1)).slice(0, 7);
+  const suns = []; for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) if (d.getDay() === 0 && ymd(d) <= last) suns.push(ymd(d));
+  modal('출석 날짜 고르기', `<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" ${ym <= first ? 'disabled' : ''} onclick="openAttDate('${mv(-1)}')">◀</button><b style="font-size:17px">${y}년 ${m}월</b><button class="btn ghost sm" ${ym >= lastYm ? 'disabled' : ''} onclick="openAttDate('${mv(1)}')">▶</button></div>
+    <div class="chips pick" style="flex-wrap:wrap">${suns.length ? suns.map(d => `<button class="chip ${d === S.attDate ? 'on' : ''}" style="min-width:calc(33% - 6px);text-align:center" onclick="goAttDate('${d}')">${parse(d).getDate()}일${d === last ? ' (이번 주)' : ''}</button>`).join('') : '<div class="sub">이 달에는 아직 주일이 없어요</div>'}</div>
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="goAttDate('${last}')">이번 주로</button>`);
+}
+function goAttDate(d) { S.attDate = d; closeModal(true); viewAtt(); window.scrollTo(0, 0); }
