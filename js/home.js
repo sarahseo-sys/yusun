@@ -118,7 +118,7 @@ const pgWeeks = (a, b) => Math.round((parse(b) - parse(a)) / 864e5 / 7);
 function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
 function pagerInner(day, row) {
   const a = S.pager.anchor, i = pgWeeks(a, day) + 1, n = pgWeeks(a, PAGER_LAST) + 1;
-  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}/${n}</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 처음으로 (${fmtDate(a)}) · ${i}/${n}</button>`;
+  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 처음으로 (${fmtDate(a)}) · ${i}번째 / 총 ${n}주</button>`;
   return sundayCard(day, row, day === a ? '다음 주일' : '주일', true, viewHome)
     + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;
 }

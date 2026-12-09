@@ -79,7 +79,7 @@ async function viewCal() {
   const { data: t } = await sb.from('tasks').select('*').order('done').order('due', { nullsFirst: false }).limit(60);
   S.tasks = fresh(t || []);
   const today = ymd(new Date());
-  const { data: up } = await sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).order('day').limit(3);
+  const { data: up } = await sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).order('day').limit(10);
   S.upcoming = up || [];
   view().innerHTML = topbar('일정') + calendarCard() + upcomingCard() + taskCard() + curriculumCard();
 }
@@ -111,7 +111,10 @@ async function downloadCurriculum(btn) {
 }
 // 다가오는 일정 3개: 달력을 넘기지 않아도 바로 보여요. 누르면 그날로 달력이 이동해요
 function upcomingCard() {
-  const list = S.upcoming || [], today = ymd(new Date());
+  const today = ymd(new Date()), ms = S.calMonth + '-01', me = S.calMonth + '-31';
+  // 지금 보는 달 목록에 이미 나온 일정은 빼요 (같은 일정이 두 번 보이지 않게)
+  const list = (S.upcoming || []).filter(e => !(e.day <= me && (e.end_day || e.day) >= ms)).slice(0, 3);
+  if (!list.length) return '';
   return `<div class="card"><h3>📌 다가오는 일정</h3>${list.length ? list.map(e => { const d = e.day < today ? today : e.day;
     return `<div class="list-item" style="cursor:pointer" onclick="S.calDay='${d}';S.calMonth='${d.slice(0, 7)}';viewCal();window.scrollTo(0,0)"><div class="grow"><span class="name">${esc(e.title)}</span><div class="sub">${fmtDate(e.day)}${e.end_day && e.end_day !== e.day ? ' ~ ' + fmtDate(e.end_day) : ''}</div></div><span class="sub">›</span></div>`; }).join('') : '<div class="empty">다가오는 일정이 없어요</div>'}</div>`;
 }
@@ -167,7 +170,6 @@ function calendarCard() {
       ${items.length ? `<span class="dots" title="${esc(items.map(it => it.label).join(', '))}">${items.slice(0, 3).map(it => `<i class="dt k-${it.kind}"></i>`).join('')}${items.length > 3 ? '<i class="dt-more">+</i>' : ''}</span>` : ''}</button>`);
   }
   const sel = dayItems(S.calDay);
-  const noDay = S.children.filter(c => c.birth_month === m && !c.birth_day);
   const mv = k => { const dt = new Date(y, m - 1 + k, 1); return ymd(dt).slice(0, 7); };
   const isSun = parse(S.calDay).getDay() === 0;
   return `<div id="cal"><div class="card"><div class="row between"><button class="btn ghost sm" onclick="S.calMonth='${mv(-1)}';viewCal()">◀</button>
@@ -177,8 +179,7 @@ function calendarCard() {
     ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
       ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `${moreBtn(`openEvent('${it.e.day}','${it.e.id}')`, `delEvent('${it.e.id}')`)}` : ''}</div>`).join('') : ''}
     ${sel.length ? '' : '<div class="empty">이날은 일정이 없어요</div>'}
-    <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div>
-    ${noDay.length ? `<div class="sub" style="margin-top:6px">${m}월 생일(날짜 미입력): ${noDay.map(c => esc(c.name)).join(', ')}</div>` : ''}</div>
+    <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div></div>
     ${isSun ? calSundayBlock(S.calDay) : ''}
     ${monthListCard(y, m)}</div>`;
 }

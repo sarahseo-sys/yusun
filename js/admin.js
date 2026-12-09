@@ -15,10 +15,10 @@ async function viewAdmin() {
     return { c, ok, total, rate: total ? Math.round(ok / total * 100) : null };
   });
   view().innerHTML = topbar('관리') + `
-    <div class="card"><div class="row between"><h3>📢 팝업 공지</h3><button class="btn sm" onclick="openNotice()">+ 공지</button></div><div id="notice-admin"><div class="empty">불러오는 중…</div></div></div>
     ${pending.length ? `<div class="card"><h3>가입 승인 대기 ${pending.length}</h3>
       ${pending.map(t => `<div class="list-item"><div class="grow name">${esc(t.name)}<div class="sub">${fmtTime(t.created_at)} 신청</div></div>
         <button class="btn sm" onclick="approve('${t.id}')">승인</button><button class="btn warn sm" onclick="rejectT('${t.id}')">거절</button></div>`).join('')}</div>` : ''}
+    <div class="card"><div class="row between"><h3>📢 팝업 공지</h3><button class="btn sm" onclick="openNotice()">+ 공지</button></div><div id="notice-admin"><div class="empty">불러오는 중…</div></div></div>
     <div class="card"><div class="row between"><h3>가입 코드</h3><button class="btn ghost sm" id="code-edit">${signupCode ? '바꾸기' : '만들기'}</button></div>
       <div class="sub">${signupCode ? `선생님이 가입할 때 이 코드를 넣으면 승인 없이 바로 시작해요. 코드를 모르면 승인 대기로 가요.` : '코드를 만들면 선생님이 승인 없이 바로 가입할 수 있어요. 지금은 꺼져 있어요.'}</div>
       ${signupCode ? `<div class="row between" style="margin-top:8px"><b style="font-size:20px;letter-spacing:1px" id="code-val">${esc(signupCode)}</b><button class="btn ghost sm" id="code-off">끄기</button></div>` : ''}</div>
@@ -28,7 +28,7 @@ async function viewAdmin() {
         return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span>${cls || t.duties.length ? `<div class="sub">${[cls ? esc(cls) : '', t.duties.length ? esc(t.duties.join(', ')) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub">›</span></div>`;
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
-      ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}<button class="link-btn" style="margin-top:8px" onclick="openTalentStats()">🏆 반별 순위·아이별 현황 보기 ›</button></div>
+      ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}</div>
     <div class="card row between"><div><h3 style="margin:0">반 편성·진급</h3><div class="sub">새해에 한 반씩 올리거나 아이 반을 옮겨요</div></div><button class="btn ghost sm" onclick="openPromote()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">빠진 아이 <span class="sub" id="gone-n"></span></h3><div class="sub">명단에서 뺀 아이를 보고 다시 넣어요</div></div><button class="btn ghost sm" onclick="openGone()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">월간 보고</h3><div class="sub">한 달 출석 요약과 6개월 추이, 엑셀로 받기</div></div><button class="btn ghost sm" style="flex:none" onclick="openMonthly()">열기</button></div>

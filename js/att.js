@@ -19,7 +19,7 @@ async function viewAtt() {
     const a = by(k.id); const st = a?.status; const ed = canEditClass(k.class_id);
     const warn = safetyOf(k.id).length;
     return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}<div class="sub">이날 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 누적 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}<div class="sub">이번 주 달란트 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 전체 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
           <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
           <button class="status ${st === 'present' ? 'present' : 'todo'}" onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
@@ -67,6 +67,7 @@ async function tapStatus(childId) {
 async function allPresent() {
   const kids = S.children.filter(c => c.class_id === S.attClass && !S.attendance.some(a => a.child_id === c.id));
   if (!kids.length) return toast('이미 모두 체크했어요');
+  if (!await askForm(`${className(S.attClass)} ${kids.length}명을 모두 출석으로 할까요?`, [], '모두 출석')) return;
   await q(sb.from('attendance').insert(kids.map(k => ({ child_id: k.id, sunday: S.attDate, status: 'present', updated_by: S.me.id }))), `${kids.length}명 출석 체크`);
   await refreshTotals(); viewAtt();
 }
