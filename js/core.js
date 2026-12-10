@@ -1,7 +1,25 @@
 // 공개 가능한 publishable 키만 사용 (secret/service_role 키는 절대 넣지 않음)
 const SUPABASE_URL = 'https://aysoisbsawpiubjmlaux.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_o4Ae3XV7Z34F_4W5_5f8vQ_hpRxr4rC';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// 진행 중인 서버 요청을 세어 둔다 (저장 버튼을 응답이 올 때까지 잠그는 데 씀)
+const pendingNet = new Set();
+const trackedFetch = (...a) => { const p = fetch(...a); pendingNet.add(p); const rm = () => pendingNet.delete(p); p.then(rm, rm); return p; };
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: trackedFetch } });
+// 버튼(.btn)을 누르면 서버 응답이 올 때까지 잠가서 연타해도 한 번만 처리되게 한다. 요청이 없는 버튼은 0.5초 뒤에 풀린다.
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('button.btn'); if (!b || b.disabled) return;
+  const before = new Set(pendingNet), t0 = Date.now(); let idle = 0;
+  setTimeout(() => {
+    if (!b.isConnected) return;
+    b.disabled = true;
+    const iv = setInterval(() => {
+      const busy = [...pendingNet].some(p => !before.has(p));
+      idle = busy ? 0 : idle + 1;
+      if (!b.isConnected) return clearInterval(iv);
+      if ((idle >= 2 && Date.now() - t0 > 500) || Date.now() - t0 > 8000) { clearInterval(iv); b.disabled = false; }
+    }, 150);
+  }, 0);
+}, true);
 const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', version: '', church: '', details: [] };
 
 const DUTIES = ['예배팀', '찬양팀', '섬김팀', '운영팀'];
@@ -57,6 +75,7 @@ async function logout() {
   if (!await askDelete('로그아웃할까요?', '다시 들어오려면 이메일과 비밀번호를 입력해야 해요.', '로그아웃')) return;
   resetState();
   $app.innerHTML = '<div class="auth"><div class="empty" style="text-align:center">로그아웃하는 중…</div></div>';
+  await pushDetach(); // 이 폰의 알림 구독을 끊어서, 다음 사람이 내 알림을 받지 않게
   await sb.auth.signOut();
   toast('로그아웃했어요');
 }

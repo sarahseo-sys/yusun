@@ -1,5 +1,6 @@
 // ---------- 출석 ----------
 async function viewAtt() {
+  const my = S._attSeq = (S._attSeq || 0) + 1; // 날짜·반을 연달아 바꾸면 늦게 온 옛 응답은 그리지 않는다
   const date = S.attDate, cid = S.attClass;
   const isAll = cid === 'all', flt = S.attFilter || 'all';
   const kids = isAll ? S.children.slice() : S.children.filter(c => c.class_id === cid);
@@ -10,6 +11,7 @@ async function viewAtt() {
   const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).in('child_id', kids.map(k => k.id)) : { data: [] };
   const dayTotal = {}, daySpend = {};
   (dayLogs || []).forEach(l => { const m = l.points > 0 ? dayTotal : daySpend; m[l.child_id] = (m[l.child_id] || 0) + l.points; });
+  if (my !== S._attSeq) return;
   const editable = isAll ? false : canEditClass(cid);
   const by = id => S.attendance.find(a => a.child_id === id);
   const cnt = S.attendance.filter(a => a.status === 'present').length;

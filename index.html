@@ -87,6 +87,7 @@ nav.tabs button.on .ic{background:var(--accent-soft)}
 .pend-banner{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid #f3c2c4;background:#fff5f5;color:#b42327;font-size:15px}
 .pend-banner b{font-weight:800}
 html.big{zoom:1.2}
+html.big .modal{max-height:calc(90vh / 1.2)} /* vh는 zoom을 반영하지 않아 글자 크게에서 창 윗부분이 잘렸음 */
 .chant-line{margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fff4e8;color:#9a3412;font-size:15px}
 .chant-line b{font-weight:800}
 .pend-banner .pb-go{font-size:13px;font-weight:600;white-space:nowrap}
@@ -97,7 +98,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .modal{background:var(--bg);width:100%;max-width:560px;max-height:90vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 14px 28px}
 .modal .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.modal .head h2{font-size:18px;margin:0}
+.modal .head h2{font-size:18px;margin:0;min-width:0;overflow-wrap:anywhere}
+.modal .head .x{flex:none}
 .x{font-size:22px;color:var(--sub);padding:4px 8px;min-width:36px;min-height:36px}
 .x.ed{font-size:15px;padding:4px 6px;opacity:.75;min-width:36px;min-height:36px}
 .cancel-link{font-size:12px;color:var(--sub);text-decoration:underline;padding:8px 6px;margin:-8px -6px;background:none;border:0}

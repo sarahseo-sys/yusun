@@ -21,10 +21,13 @@ window.addEventListener('popstate', () => {
 // 한 단계 뒤로: 공지 팝업은 그대로 → 입력창 → 경고창 → 겹친 창(이전 창으로) → 홈 탭. 처리했으면 true
 function goBack() {
   if (document.getElementById('notice-pop')) return true;
-  if (document.getElementById('askform')) { window._askNo?.(); return true; }
-  if (document.getElementById('confirm')) { window._confirmNo?.(); return true; }
+  if (document.getElementById('askform')) { window._askNo ? window._askNo() : document.getElementById('askform').remove(); return true; }
+  if (document.getElementById('confirm')) { window._confirmNo ? window._confirmNo() : document.getElementById('confirm').remove(); return true; }
   const sheets = document.querySelectorAll('.modal-bg[id$="-sheet"]'); // 아래에서 올라오는 창(앱 정보·알림 안내 등)은 뒤로가기로 먼저 닫음
   if (sheets.length) { sheets[sheets.length - 1].remove(); return true; }
+  if (document.getElementById('cl-save') && (val('cl-title') || val('cl-amount') || val('cl-memo') || (typeof CL !== 'undefined' && CL.pics?.length))) {
+    askDelete('입력한 내용이 사라져요', '청구서를 닫을까요?', '닫기').then(ok => { if (ok) closeModal(); }); return true;
+  }
   if (document.getElementById('modal')) { closeModal(); return true; }
   if (S.tab !== 'home') { S.tab = 'home'; render(); return true; }
   return false;
@@ -58,6 +61,7 @@ function closeModal(silent) {
 const val = id => (document.getElementById(id)?.value ?? '').trim();
 // 모든 삭제·취소 전에 띄우는 경고창
 function askDelete(title, detail = '', okLabel = '삭제') {
+  window._confirmNo?.(); document.getElementById('confirm')?.remove(); // 더블탭으로 두 겹 뜨지 않게
   return new Promise(resolve => {
     const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'confirm';
     bg.innerHTML = `<div class="confirm"><h3>⚠ ${esc(title)}</h3><div class="sub" style="margin-bottom:14px;white-space:pre-wrap">${esc(detail || '삭제하면 되돌릴 수 없어요.')}</div>
@@ -72,6 +76,7 @@ function askDelete(title, detail = '', okLabel = '삭제') {
 }
 // 짧은 입력 창 (수정할 때 씀). fields: [{id, label, value, type:'text'|'textarea'|'select', options, placeholder}]
 function askForm(title, fields, okLabel = '저장') {
+  window._askNo?.(); document.getElementById('askform')?.remove();
   return new Promise(resolve => {
     const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'askform';
     const f = x => {

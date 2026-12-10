@@ -1,7 +1,7 @@
 // ---------- 이전 화면으로 (창 기억 + 오른쪽으로 밀기) ----------
 // 1) 창을 여는 함수들을 감싸서, 어떤 창이 어떤 값으로 열렸는지 기억해요 (뒤로 가면 그대로 다시 열기 위해).
 ['openChild', 'openTalent', 'openTalentStats', 'openPrayers', 'openChildForm', 'openSermon', 'openEvent', 'openTask',
- 'openMy', 'openNoticeStatus', 'openNotice', 'openNoticeView', 'openPromote', 'openGone', 'openChangeLog', 'openMonthly', 'openTeacher', 'openItemManager', 'openItemUsage'].forEach(name => {
+ 'openMy', 'openNoticeStatus', 'openNotice', 'openNoticeView', 'openPromote', 'openGone', 'openChangeLog', 'openMonthly', 'openTeacher', 'openItemManager', 'openItemUsage', 'openClaims', 'openClaim', 'newClaim'].forEach(name => {
   const orig = window[name]; if (typeof orig !== 'function') return;
   window[name] = function (...a) { S._opening = { name, fn: () => window[name](...a) }; return orig.apply(this, a); };
 });

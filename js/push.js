@@ -8,6 +8,22 @@ async function mySub() {
   const reg = await navigator.serviceWorker.ready;
   return reg.pushManager.getSubscription();
 }
+// 로그아웃할 때 이 기기의 알림 구독을 서버에서 지우고 기기에서도 해제한다 (실패해도 로그아웃은 계속)
+async function pushDetach() {
+  try {
+    const sub = await Promise.race([mySub(), new Promise(r => setTimeout(() => r(null), 2500))]);
+    if (!sub) return;
+    await Promise.race([sb.from('push_subs').delete().eq('endpoint', sub.endpoint), new Promise(r => setTimeout(r, 2500))]);
+    await sub.unsubscribe();
+  } catch (e) { console.error(e); }
+}
+// 이 기기에 구독이 남아 있는데 내 계정의 것이 아니면(앞 사람이 로그아웃 없이 나간 경우) 기기에서만 해제한다
+async function pushOwnCheck(sub) {
+  if (!sub) return sub;
+  const { data, error } = await sb.from('push_subs').select('endpoint').eq('endpoint', sub.endpoint).maybeSingle();
+  if (!error && !data) { await sub.unsubscribe().catch(() => {}); return null; }
+  return sub;
+}
 async function renderPushCard() {
   const v = view(); if (!v || S.tab !== 'together') return;
   document.getElementById('push-card')?.remove();
@@ -24,7 +40,7 @@ async function renderPushCard() {
     swHead = `<button type="button" id="push-sw" class="sw" role="switch" aria-checked="false" aria-label="알림 받기"><i></i></button>`;
     body = '<div class="sub">알림이 차단돼 있어요. 스위치를 누르면 허용하는 방법을 알려드려요.</div>';
   } else {
-    const sub = await mySub();
+    const sub = await pushOwnCheck(await mySub());
     const [h, m] = pref.time.split(':');
     const setter = `<div class="sub" style="margin:10px 0 6px">받을 요일 <span class="sub">(여러 개 고를 수 있어요 · 기본: 일요일)</span></div>
       <div class="row" id="np-days" style="gap:6px;flex-wrap:wrap">${DOW.map((d, i) => `<button type="button" class="chip${pref.dows.includes(i) ? ' on' : ''}" data-d="${i}" style="min-width:42px;text-align:center">${d}</button>`).join('')}</div>

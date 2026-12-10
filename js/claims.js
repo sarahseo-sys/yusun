@@ -206,7 +206,7 @@ async function saveClaim(old) {
     const removed = old ? old.receipts.filter(p => !CL.keep.includes(p)) : [];
     if (removed.length) await sb.storage.from('receipts').remove(removed);
     toast(old ? '수정했어요' : '청구를 올렸어요. 회계 선생님이 확인해요');
-    openClaims('mine');
+    closeModal(true); openClaims('mine');
   } catch (e) {
     console.error(e);
     if (uploaded.length) await sb.storage.from('receipts').remove(uploaded).catch(() => {});
@@ -257,7 +257,7 @@ async function openClaim(id) {
     await q(sb.from('expense_claims').update({ status: 'submitted' }).eq('id', c.id), '되돌렸어요'); afterHandle();
   };
 }
-async function afterHandle() { CL.all = null; await openClaims('handle'); }
+async function afterHandle() { CL.all = null; closeModal(true); await openClaims('handle'); }
 async function showReceipts(c) {
   const { data, error } = await sb.storage.from('receipts').createSignedUrls(c.receipts, 3600);
   const box = document.getElementById('cl-view'); if (!box) return;
@@ -275,5 +275,5 @@ async function delClaim(c) {
   if (c.receipts.length) await sb.storage.from('receipts').remove(c.receipts);
   await q(sb.from('expense_claims').delete().eq('id', c.id), '지웠어요');
   CL.mine = CL.mine.filter(x => x.id !== c.id); if (CL.all) CL.all = CL.all.filter(x => x.id !== c.id);
-  openClaims(CL.view);
+  closeModal(true); openClaims(CL.view);
 }
