@@ -36,10 +36,10 @@ async function viewTogether() {
       ${suns.map(d => { const s = plan(d); const mineRow = dutyMine(s); return `<div class="list-item${mineRow ? ' mine-row' : ''}" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}
         <div class="sub">기도 ${who(s?.prayer_by)} · 특송·헌금 ${classWho(s?.offering_class || s?.special_class)}</div>${s?.activity || s?.activity_by ? `<div class="sub">활동 ${s.activity ? esc(s.activity) : '미정'}${s.activity_by ? ' · ' + who(s.activity_by) : ''}</div>` : ''}</div>${canPlan ? '<span class="sub">›</span>' : ''}</div>`; }).join('')}
       </div>
-    <div class="card"><h3>🙏 교사 기도제목 <span class="sub">서로 기도해요</span></h3>
+    <details class="card acc" data-sec="tp" ${S.openSec.has('tp') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('tp') : S.openSec.delete('tp')"><summary>🙏 교사 기도제목 <span class="sub">${open.length ? `기다리는 기도 ${open.length}개` : '서로 기도해요'}</span></summary>
       ${open.length ? open.map(prayRow).join('') : '<div class="empty">아직 올라온 기도제목이 없어요</div>'}
       ${done.length ? `<button class="link-btn" onclick="tpShowAll=!tpShowAll;viewTogether()">${tpShowAll ? '응답된 기도제목 접기' : `응답된 기도제목 ${done.length}개 보기`}</button>${tpShowAll ? done.map(prayRow).join('') : ''}` : ''}
-      <div class="row" style="margin-top:8px"><input id="tp-new" class="grow" placeholder="내 기도제목 나누기" maxlength="300"><button class="btn sm" onclick="tpAdd()">올리기</button></div></div>
+      <div class="row" style="margin-top:8px"><input id="tp-new" class="grow" placeholder="내 기도제목 나누기" maxlength="300"><button class="btn sm" onclick="tpAdd()">올리기</button></div></details>
     <div class="card"><h3>👩‍🏫 선생님 ${approved.length}명</h3>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
       return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${titleTag(x)}${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}

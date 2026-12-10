@@ -86,9 +86,9 @@ async function openTalent(childId) {
       <button class="btn" style="width:100%;margin-top:10px;background:var(--gold)" onclick="giveTalent('${childId}')">체크한 항목 지급</button>
       <button class="link-btn" style="margin-top:6px;font-weight:500;font-size:13px" onclick="openItemManager('${childId}')">＋ 항목 만들기·관리 ›</button>
     </div>
-    <div class="card"><h3>사용 (달란트 잔치·시장)</h3>
+    <details class="card acc" data-sec="sp" ${S.openSec.has('sp') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('sp') : S.openSec.delete('sp')"><summary>🎪 달란트 사용하기 <span class="sub">잔치 때</span></summary>
       <div class="row"><input id="tl-spend" type="number" min="1" placeholder="사용한 달란트" class="grow"><button class="btn warn" onclick="spendTalent('${childId}')">차감</button></div>
-    </div>` : '<div class="sub" style="margin-bottom:8px">보기 전용이에요</div>'}
+    </details>` : '<div class="sub" style="margin-bottom:8px">보기 전용이에요</div>'}
     <div class="card"><h3>내역</h3>${(logs || []).length ? logs.map(l => `<div class="list-item"><div class="grow">${esc(l.label)}${l.memo ? ` <span class="sub">· ${esc(l.memo)}</span>` : ''}<div class="sub">${fmtDate(l.sunday)} · ${esc(teacherName(l.created_by))}${editable && l.source !== 'attendance' ? ` · <button class="cancel-link" onclick="cancelTalent('${l.id}','${childId}')">${l.source === 'spend' ? '사용 취소' : '지급 취소'}</button>` : ''}</div></div>
       <b class="pts" style="color:${l.points < 0 ? 'var(--warn)' : 'var(--gold)'}">${l.points > 0 ? '+' : ''}${l.points}</b></div>`).join('') : '<div class="empty">아직 기록이 없어요</div>'}
       <div class="sub" style="margin-top:6px">출석 5달란트는 출석 화면에서 출석을 해제하면 자동으로 빠져요.</div></div>`);
@@ -262,14 +262,14 @@ async function openChild(childId) {
       ${sf.length ? sf.map(s => `<div class="safety row between" style="margin-bottom:6px"><span class="grow">${esc(s.content)}</span>${ed ? `${moreBtn(`editRow('safety_notes','${s.id}','${c.id}',true)`, `delRow('safety_notes','${s.id}','${c.id}',true)`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
       ${ed ? addLine('safety_notes', c.id, '예: 땅콩 알레르기, 계단 주의') : ''}</div>
     <div class="card" id="note-card"><h3>특이사항 <span class="sub">늘 알아둘 것 (예: 낯을 가려요)</span></h3><div id="note-body" style="white-space:pre-wrap;font-size:14px">${ed ? `<button class="edit-tap" onclick="editChildNote('${c.id}')"><span style="white-space:pre-wrap">${c.note ? esc(c.note) : '<span class="sub">눌러서 적어요</span>'}</span></button>` : (c.note ? esc(c.note) : '<span class="empty">없음</span>')}</div></div>
-    <div class="card"><h3>🙏 기도제목</h3>
+    <details class="card acc" data-sec="pr" ${S.openSec.has('pr') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('pr') : S.openSec.delete('pr')"><summary>🙏 기도제목 <span class="sub">${(() => { const n = (pr.data || []).filter(p => !p.answered).length; return n ? `기다리는 기도 ${n}개` : (pr.data || []).length ? '모두 응답됨' : '없음'; })()}</span></summary>
       ${(pr.data || []).length ? pr.data.map(p => `<div class="list-item"><input type="checkbox" ${p.answered ? 'checked' : ''} ${ed ? '' : 'disabled'} style="width:20px;height:20px;accent-color:var(--accent)" onchange="toggleAnswered('${p.id}', this.checked, '${c.id}')">
         <div class="grow"><span class="${p.answered ? 'muted-line' : ''}">${p.restricted ? '🔒 ' : ''}${esc(p.content)}</span><div class="sub">${fmtTime(p.created_at)}${p.answered ? ' · 응답됨' : ''}${p.restricted ? ' · 담임·보조만' : ''}</div></div>
         ${ed ? `${moreBtn(`editRow('prayer_requests','${p.id}','${c.id}')`, `delRow('prayer_requests','${p.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
-      ${ed ? addLine('prayer_requests', c.id, '기도제목 추가') : ''}</div>
-    <div class="card"><h3>📝 관찰 기록 <span class="sub">그날 있었던 일 (날짜가 남아요)</span></h3>
+      ${ed ? addLine('prayer_requests', c.id, '기도제목 추가') : ''}</details>
+    <details class="card acc" data-sec="ob" ${S.openSec.has('ob') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('ob') : S.openSec.delete('ob')"><summary>📝 관찰 기록 <span class="sub">${(ob.data || []).length ? (ob.data || []).length + '건' : '없음'} · 그날 있었던 일</span></summary>
       ${(ob.data || []).length ? ob.data.map(o => `<div class="list-item"><div class="grow">${esc(o.content)}<div class="sub">${fmtTime(o.created_at)} · ${esc(teacherName(o.created_by))}</div></div>${ed ? `${moreBtn(`editRow('observations','${o.id}','${c.id}')`, `delRow('observations','${o.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
-      ${ed ? addLine('observations', c.id, '오늘 있었던 일, 상담 내용') : ''}</div>
+      ${ed ? addLine('observations', c.id, '오늘 있었던 일, 상담 내용') : ''}</details>
     <details class="card acc" data-sec="gd" ${S.openSec.has('gd') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('gd') : S.openSec.delete('gd')"><summary>👪 보호자 메모 <span class="sub">${(gd.data || []).length}건 · 연락처는 적지 않아요</span></summary>
       ${(gd.data || []).length ? gd.data.map(g => `<div class="list-item"><div class="grow"><span class="name">${esc(g.relation)}</span> ${esc(g.name || '')}${g.title ? ` <span class="tag">${esc(g.title)}</span>` : ''}${g.child_id !== c.id ? ` <span class="sub">· ${esc(childById(g.child_id)?.name || '')} 카드에서 등록</span>` : ''}${g.memo ? `<div class="sub" style="white-space:pre-wrap">${esc(g.memo)}</div>` : ''}</div>
         ${canEditChild(g.child_id) ? `${moreBtn(`editGuardian('${g.id}','${c.id}')`, `delGuardian('${g.id}','${c.id}')`)}` : ''}</div>`).join('') : '<div class="empty">없음</div>'}
