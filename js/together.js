@@ -131,6 +131,7 @@ function dayItems(d) {
   const su = S.sundays.find(x => x.sunday === d);
   if (su && su.title) out.push({ kind: 'sm', label: su.title });
   S.events.filter(e => e.day <= d && (e.end_day || e.day) >= d).forEach(e => out.push({ kind: 'ev', e, label: e.title }));
+  if (!chantOverride(+d.slice(0, 4), m, S.events) && d === lastSundayOf(+d.slice(0, 4), m)) out.push({ kind: 'ch', label: '챈트발표' }); // 매월 마지막 주일
   S.teachers.filter(t => t.approved && t.birth_month === m && t.birth_day === dd).forEach(t => out.push({ kind: 'tb', label: `${t.name} T 생일` }));
   S.children.filter(c => c.birth_month === m && c.birth_day === dd).forEach(c => out.push({ kind: 'kb', label: `${c.name}(${className(c.class_id)}) 생일` }));
   return out;
@@ -146,6 +147,7 @@ function monthListCard(y, m) {
   const bt = S.teachers.filter(t => t.approved && t.birth_month === m), bk = S.children.filter(c => c.birth_month === m);
   if (bt.length || bk.length) { const fs = firstSunday(y, m);
     items.push({ go: fs, k: 1, date: `${md(fs)} (일)`, icon: '🎂', label: `${m}월 생일파티 · ${bt.length + bk.length}명`, sub: [...bt.map(t => `🎉 ${t.name} T`), ...bk.map(c => `${c.name}(${className(c.class_id)})`)].join(', ') }); }
+  if (!chantOverride(y, m, S.events)) { const cd = lastSundayOf(y, m); items.push({ go: cd, k: 2, date: `${md(cd)} (일)`, icon: '🎤', label: '챈트발표', sub: '매월 마지막 주일' }); }
   items.sort((a, b) => a.go.localeCompare(b.go) || a.k - b.k);
   return `<div class="card" id="month-list"><h3>📋 ${m}월 일정</h3>${items.length ? items.map(it => `<div class="list-item ml-row" onclick="S.calDay='${it.go}';viewCal()"><span class="ml-date">${it.date}</span><div class="grow">${it.icon} ${esc(it.label)}${it.sub ? `<div class="sub">${esc(it.sub)}</div>` : ''}</div></div>`).join('') : '<div class="empty">이 달은 등록된 일정이 없어요</div>'}</div>`;
 }
@@ -176,10 +178,10 @@ function calendarCard() {
       <button class="cal-title" onclick="openMonthPicker()">🗓️ ${y}년 ${m}월 ▾</button><button class="btn ghost sm" onclick="S.calMonth='${mv(1)}';viewCal()">▶</button></div>
     <div class="cal" style="margin-top:8px">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<div class="wd" style="${i === 0 ? 'color:var(--warn)' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="row between" style="margin-top:10px"><span class="name">${fmtDate(S.calDay)}</span><button class="btn sm" onclick="openEvent('${S.calDay}')">+ 일정</button></div>
-    ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
+    ${sel.filter(it => it.kind !== 'sm').length ? sel.filter(it => it.kind !== 'sm').map(it => `<div class="list-item"><div class="grow">${it.kind === 'ev' ? '📌' : it.kind === 'ch' ? '🎤' : '🎂'} ${esc(it.label)}${it.kind === 'ev' ? `<div class="sub">${it.e.end_day && it.e.end_day !== it.e.day ? `${fmtDate(it.e.day)}~${fmtDate(it.e.end_day)} · ` : ''}${esc(teacherName(it.e.created_by))}${it.e.memo ? ' · ' + esc(it.e.memo) : ''}</div>` : ''}</div>
       ${it.kind === 'ev' && (it.e.created_by === S.me.id || isAdmin()) ? `${moreBtn(`openEvent('${it.e.day}','${it.e.id}')`, `delEvent('${it.e.id}')`)}` : ''}</div>`).join('') : ''}
     ${sel.length ? '' : '<div class="empty">이날은 일정이 없어요</div>'}
-    <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span></div></div>
+    <div class="cal-legend"><span><i class="dt k-sm"></i>설교</span><span><i class="dt k-ev"></i>일정</span><span><i class="dt k-kb"></i>생일</span><span><i class="dt k-ch"></i>챈트</span></div></div>
     ${isSun ? calSundayBlock(S.calDay) : ''}
     ${monthListCard(y, m)}</div>`;
 }

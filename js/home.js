@@ -13,11 +13,13 @@ async function viewHome() {
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
   const isSun = sun === ymd(new Date());          // 오늘이 주일일 때만 '이번 주일'을 보여줌
   const next = isSun ? addDays(sun, 7) : sun;      // 월~토에는 다가오는 주일이 '다음 주일'
-  const [sermon, tasks, recentAtt, pgAll] = await Promise.all([
+  const nowD = new Date(), cmStart = ymd(new Date(nowD.getFullYear(), nowD.getMonth(), 1)), cmEnd = ymd(new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0));
+  const [sermon, tasks, recentAtt, pgAll, chantEv] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
     sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday()),
     sb.from('sundays').select('*').gte('sunday', next).lte('sunday', PAGER_LAST), // 넘겨 볼 주일을 한 번에 받아 두면 넘길 때 기다림이 없고, 카드 높이도 미리 맞출 수 있어요
+    sb.from('events').select('day,title').ilike('title', '%챈트%').gte('day', cmStart).lte('day', cmEnd), // 챈트발표 날짜를 관리자가 직접 넣은 경우
   ]);
   const plan = d => (sermon.data || []).find(x => x.sunday === d);
   S.sunday = plan(sun);
@@ -46,10 +48,12 @@ async function viewHome() {
   };
   const bdays = [bdayGroup(month), bdayGroup(nextMonth)].filter(g => g.kids.length || g.ts.length);
 
+  const chant = chantDay(thisYear, month, chantEv.data || []);
+  const chantBanner = partySoon(chant) ? `<div class="chant-line">🎤 ${chant === ymd(new Date()) ? '오늘은' : '이번 주일은'} <b>챈트발표</b> 날이에요</div>` : '';
   const pc = pendingCount();
   const pendingBanner = pc ? `<button class="card pend-banner" onclick="S.tab='admin';render()"><span>🔔 가입 승인 대기 <b>${pc}명</b></span><span class="pb-go">승인하기 ›</span></button>` : '';
   view().innerHTML = topbar('홈') + `
-    ${pendingBanner}
+    ${pendingBanner}${chantBanner}
     ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
     <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries([...(pgAll.data || []), ...(sermon.data || [])].map(x => [x.sunday, x])), full: !pgAll.error }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
     ${(() => {
@@ -86,6 +90,10 @@ async function viewHome() {
 // 그 달의 첫 주일 (생일파티를 하는 날)
 // 생일파티 주간(파티 하는 주일의 월요일부터 그 주일까지)이면 true — 홈 생일 줄을 펼쳐 보여줘요
 function partySoon(party, today = ymd(new Date())) { const n = Math.round((parse(party) - parse(today)) / 864e5); return n >= 0 && n <= 6; }
+// 매월 마지막 주일은 챈트발표 — 그 달에 관리자가 '챈트발표' 일정을 직접 넣었으면 그 날짜를 써요
+function lastSundayOf(y, m) { const d = new Date(y, m, 0); d.setDate(d.getDate() - d.getDay()); return ymd(d); }
+function chantOverride(y, m, evs) { const ym = `${y}-${String(m).padStart(2, '0')}`; return (evs || []).filter(e => /챈트\s*발표/.test(e.title || '') && (e.day || '').slice(0, 7) === ym).map(e => e.day).sort()[0] || null; }
+function chantDay(y, m, evs) { return chantOverride(y, m, evs) || lastSundayOf(y, m); }
 function firstSunday(y, m) { const d = new Date(y, m - 1, 1); d.setDate(1 + (7 - d.getDay()) % 7); return ymd(d); }
 // ---------- 주일 계획 (설교 + 예배 순서 담당) ----------
 // 기도는 선생님, 특송·헌금은 반(그 반 담임·보조가 준비)
