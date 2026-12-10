@@ -62,6 +62,7 @@ function showKidSearch() {
 async function tapStatus(childId) {
   const on = S.attendance.find(a => a.child_id === childId)?.status === 'present';
   const name = childById(childId)?.name || '';
+  if (on && (S.totals[childId] || 0) < 5) return toast('이미 쓴 달란트가 있어서 출석을 해제할 수 없어요. 달란트 사용을 먼저 취소해 주세요', 4000);
   if (on) await q(sb.from('attendance').delete().eq('child_id', childId).eq('sunday', S.attDate), `${name} 출석 해제 (5달란트 빠짐)`);
   else await q(sb.from('attendance').upsert({ child_id: childId, sunday: S.attDate, status: 'present', updated_by: S.me.id, updated_at: new Date().toISOString() }), `${name} 출석 +5달란트`);
   await refreshTotals(); viewAtt();
@@ -70,7 +71,7 @@ async function allPresent() {
   const kids = S.children.filter(c => c.class_id === S.attClass && !S.attendance.some(a => a.child_id === c.id));
   if (!kids.length) return toast('이미 모두 체크했어요');
   if (!await askForm(`${className(S.attClass)} ${kids.length}명을 모두 출석으로 할까요?`, [], '모두 출석')) return;
-  await q(sb.from('attendance').insert(kids.map(k => ({ child_id: k.id, sunday: S.attDate, status: 'present', updated_by: S.me.id }))), `${kids.length}명 출석 체크`);
+  await q(sb.from('attendance').upsert(kids.map(k => ({ child_id: k.id, sunday: S.attDate, status: 'present', updated_by: S.me.id })), { onConflict: 'child_id,sunday' }), `${kids.length}명 출석 체크`);
   await refreshTotals(); viewAtt();
 }
 
@@ -109,7 +110,7 @@ const TS_PRESETS = [['month', '이번 달'], ['m3', '최근 3개월'], ['year', 
 function tsRange(p) {
   const t = ymd(new Date()), y = t.slice(0, 4);
   if (p === 'month') return [t.slice(0, 7) + '-01', t];
-  if (p === 'm3') { const d = new Date(); d.setMonth(d.getMonth() - 3); return [ymd(d), t]; }
+  if (p === 'm3') { const d = new Date(), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - 3); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return [ymd(d), t]; }
   if (p === 'year') return [y + '-01-01', t];
   if (p === 'all') return ['2000-01-01', t];
   return [S.tsFrom, S.tsTo];
@@ -140,10 +141,13 @@ async function tsLoad() {
   const [from, to] = tsRange(S.tsPreset);
   const body = document.getElementById('ts-body'); if (!body) return;
   body.innerHTML = '<div class="empty">불러오는 중…</div>';
+  // 1000줄을 넘어도 빠짐없이 가져온다 (한 번에 1000줄까지만 오기 때문)
+  const pageAll = async mk => { const out = []; for (let i = 0; i < 20; i++) { const { data, error } = await mk().range(i * 1000, i * 1000 + 999); if (error) return { data: out, error }; out.push(...(data || [])); if ((data || []).length < 1000) break; } return { data: out }; };
   const [tl, at] = await Promise.all([
-    sb.from('talent_logs').select('child_id,label,points,source,sunday').gte('sunday', from).lte('sunday', to),
-    sb.from('attendance').select('child_id,sunday,status').gte('sunday', from).lte('sunday', to),
+    pageAll(() => sb.from('talent_logs').select('child_id,label,points,source,sunday').gte('sunday', from).lte('sunday', to).order('sunday').order('child_id').order('created_at')),
+    pageAll(() => sb.from('attendance').select('child_id,sunday,status').gte('sunday', from).lte('sunday', to).order('sunday').order('child_id')),
   ]);
+  if (tl.error || at.error) { body.innerHTML = '<div class="empty">불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요</div>'; return; }
   S.tsLogs = tl.data || []; S.tsAtt = (at.data || []).filter(a => a.status === 'present');
   S.tsDays = [...new Set((at.data || []).map(a => a.sunday))].sort();
   tsRender(from, to);
@@ -203,8 +207,8 @@ async function cancelTalent(id, childId, after) {
   if (after) after(); else { openTalent(childId); if (S.tab === 'att') viewAtt(); }
 }
 async function spendTalent(childId) {
-  const n = parseInt(val('tl-spend'), 10);
-  if (!n || n < 1) return toast('사용한 달란트를 숫자로 적어주세요');
+  const raw = val('tl-spend').replace(/[,\s]/g, ''), n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 0;
+  if (!n || n < 1) return toast('사용한 달란트를 숫자(정수)로 적어주세요');
   if (n > (S.totals[childId] || 0)) return toast('가진 달란트보다 많아요');
   await q(sb.from('talent_logs').insert({ child_id: childId, sunday: lastSunday(), label: '사용', points: -n, source: 'spend', created_by: S.me.id }), `${n}달란트 차감`);
   await refreshTotals(); openTalent(childId); if (S.tab === 'att') viewAtt();

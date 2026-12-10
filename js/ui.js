@@ -3,6 +3,7 @@
 let backArmed = false;
 function armBack() {
   if (backArmed) return; backArmed = true;
+  if (history.state && history.state.guard) return; // 새로고침 뒤에도 이미 가드가 있으면 기록을 더 쌓지 않는다
   history.replaceState({ base: 1 }, '');
   history.pushState({ guard: 1 }, '');
 }
@@ -10,6 +11,7 @@ function armBack() {
 // 홈에서는 바로 나가지 않고 "한 번 더" 안내를 띄운 뒤, 2초 안에 한 번 더 하면 앱을 나간다.
 window._backAt = 0; let exitAt = 0;
 window.addEventListener('popstate', () => {
+  if (backArmed && !S.me) { backArmed = false; return; } // 로그인 화면에서 가드가 쓰였으면 다시 로그인할 때 새로 만든다
   if (!backArmed || !S.me) return;
   const now = Date.now();
   if (now - window._backAt < 350) { history.pushState({ guard: 1 }, ''); return; }

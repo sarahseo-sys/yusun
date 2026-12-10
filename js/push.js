@@ -3,9 +3,13 @@ const PUSH_FN = SUPABASE_URL + '/functions/v1/notify-signup';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const keyBytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), c => c.charCodeAt(0));
+let swFailed = false;
 async function mySub() {
   if (!pushSupported()) return null;
-  const reg = await navigator.serviceWorker.ready;
+  // 서비스워커가 등록되지 못하면 ready가 영영 끝나지 않으므로 3초만 기다린다
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 3000))]);
+  if (!reg) { swFailed = true; return null; }
+  swFailed = false;
   return reg.pushManager.getSubscription();
 }
 // 로그아웃할 때 이 기기의 알림 구독을 서버에서 지우고 기기에서도 해제한다 (실패해도 로그아웃은 계속)
@@ -16,6 +20,7 @@ async function pushDetach() {
     await Promise.race([sb.from('push_subs').delete().eq('endpoint', sub.endpoint), new Promise(r => setTimeout(r, 2500))]);
     await sub.unsubscribe();
   } catch (e) { console.error(e); }
+  try { localStorage.removeItem('kt-push-on'); } catch (e) {}
 }
 // 이 기기에 구독이 남아 있는데 내 계정의 것이 아니면(앞 사람이 로그아웃 없이 나간 경우) 기기에서만 해제한다
 async function pushOwnCheck(sub) {
@@ -41,6 +46,7 @@ async function renderPushCard() {
     body = '<div class="sub">알림이 차단돼 있어요. 스위치를 누르면 허용하는 방법을 알려드려요.</div>';
   } else {
     const sub = await pushOwnCheck(await mySub());
+    let wasOn = false; try { wasOn = localStorage.getItem('kt-push-on') === S.me.id; } catch (e) {}
     const [h, m] = pref.time.split(':');
     const setter = `<div class="sub" style="margin:10px 0 6px">받을 요일 <span class="sub">(여러 개 고를 수 있어요 · 기본: 일요일)</span></div>
       <div class="row" id="np-days" style="gap:6px;flex-wrap:wrap">${DOW.map((d, i) => `<button type="button" class="chip${pref.dows.includes(i) ? ' on' : ''}" data-d="${i}" style="min-width:42px;text-align:center">${d}</button>`).join('')}</div>
@@ -52,6 +58,8 @@ async function renderPushCard() {
     swHead = `<button type="button" id="push-sw" class="sw${sub ? ' on' : ''}" role="switch" aria-checked="${sub ? 'true' : 'false'}" aria-label="알림 받기"><i></i></button>`;
     body = sub
       ? `<div class="sub">이 기기로 <b>매주 ${when}</b>에 다가오는 주일 안내를 받아요.${isAdmin() ? ' 가입 신청은 들어오는 즉시 알려드려요.' : ''}</div><details class="push-more"><summary>요일·시간 바꾸기</summary>${setter}${note}<div class="row" style="gap:14px;margin-top:12px"><button class="cancel-link" id="push-test">내 폰으로 미리 받아보기</button>${isAdmin() ? '<button class="cancel-link" id="push-diag">🔍 알림 진단</button>' : ''}</div></details>`
+      : swFailed ? '<div class="sub">알림 준비가 아직 안 됐어요. 앱을 완전히 닫았다가 다시 열어 주세요.</div>'
+      : wasOn ? `<div class="sub"><b>알림이 풀렸어요.</b> 폰이 알림 연결을 끊은 것 같아요. 스위치를 껐다가 다시 켜 주세요.</div>`
       : `<div class="sub">스위치를 켜면 매주 정한 시간에 다가오는 주일 안내를 이 기기로 보내드려요.${isAdmin() ? ' 가입 신청도 바로 알려드려요.' : ''}</div>${note}`;
   }
   if (!body.includes('* 기도')) body += `<div class="sub" style="margin-top:10px;font-size:12px">* 기도·특송·헌금·활동 중 그 주에 맡은 일이 있는 분께만 와요. 내용은 그 주 설교 제목과 내 담당이에요.</div>`;
@@ -93,6 +101,7 @@ async function pushOn() {
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
     const j = sub.toJSON();
     await q(sb.from('push_subs').upsert({ user_id: S.me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: 'endpoint' }), '이 기기에서 알림을 받아요');
+    try { localStorage.setItem('kt-push-on', S.me.id); } catch (e) {}
   } catch (e) { console.error(e); toast('알림을 켜지 못했어요'); }
   renderPushCard();
 }
@@ -100,6 +109,7 @@ async function pushOff() {
   try {
     const sub = await mySub();
     if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); await sb.from('push_subs').delete().eq('endpoint', ep); }
+    try { localStorage.removeItem('kt-push-on'); } catch (e) {}
     toast('알림을 껐어요');
   } catch (e) { console.error(e); toast('알림을 끄지 못했어요'); }
   renderPushCard();

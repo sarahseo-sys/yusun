@@ -20,4 +20,24 @@ async function refreshPending() {
   paintPendingBadge();
   if (S.tab === 'home') viewHome();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPending(); });
+// 앱으로 돌아왔을 때: 주일이 바뀌었으면 출석 날짜를 새 주일로, 내 역할·반·회계 지정과 아이·안전 메모 목록을 새로 읽는다
+let hiddenAt = 0;
+async function refreshOnReturn() {
+  if (!S.me || !S.session) return;
+  const sun = lastSunday();
+  if (S._lastSun && S._lastSun !== sun && S.attDate === S._lastSun) S.attDate = sun;
+  S._lastSun = sun;
+  try {
+    const before = JSON.stringify([S.me, S.children.length, S.safety.length]);
+    const { data: me, error } = await sb.from('teachers').select('*').eq('id', S.me.id).maybeSingle();
+    if (error) return;
+    if (!me || !me.approved) { boot(); return; }
+    S.me = me;
+    await loadCore();
+    if (JSON.stringify([S.me, S.children.length, S.safety.length]) !== before && !document.getElementById('modal')) render();
+  } catch (e) { console.error(e); }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+  if (document.visibilityState === 'visible') { refreshPending(); if (Date.now() - hiddenAt > 30000) refreshOnReturn(); }
+});

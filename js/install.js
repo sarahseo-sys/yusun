@@ -16,7 +16,7 @@ const INST = {
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isMobile = () => INST.ios || INST.android;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INST.prompt = e; paintInstallCard(); });
-window.addEventListener('appinstalled', () => { INST.prompt = null; document.getElementById('inst-card')?.remove(); toast('설치됐어요. 홈 화면의 "유치부" 아이콘으로 열어 주세요'); });
+window.addEventListener('appinstalled', () => { INST.prompt = null; document.getElementById('inst-card')?.remove(); toast('설치됐어요. 홈 화면의 "유치부" 아이콘으로 열고, 설치한 앱에서 한 번 더 로그인해 주세요', 5000); });
 
 function openExternal() {
   const url = location.origin + '/';

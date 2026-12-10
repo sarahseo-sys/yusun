@@ -1,18 +1,21 @@
 var ABSENCE_FROM = '2026-12-06'; // 연속 결석은 이 날 예배부터 센다
 // 2주 연속 결석 중인 아이 번호 모음 (출석탭의 '2주 결석' 표시용; 홈 카드와 같은 기준)
+// 최근 2번의 (오늘을 뺀) 기록된 주일에 모두 출석하지 않은 아이. 그 주일에 아직 등록 전이던 아이는 뺀다.
+function absentKids(att) {
+  const today = ymd(new Date());
+  const days = [...new Set(att.map(a => a.sunday))].filter(d => d >= ABSENCE_FROM && d < today).sort().slice(-2);
+  if (days.length < 2) return { days, kids: [] };
+  return { days, kids: S.children.filter(c => days.every(d => d >= joinedYmd(c)) && !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present')) };
+}
 async function fetchAbsentSet() {
   const { data } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday());
-  const att = data || [];
-  const days = [...new Set(att.map(a => a.sunday))].filter(d => d >= ABSENCE_FROM).sort().slice(-2);
-  if (days.length < 2) return new Set();
-  return new Set(S.children.filter(c => !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present')).map(c => c.id));
+  return new Set(absentKids(data || []).kids.map(c => c.id));
 }
 // ---------- 홈 ----------
 async function viewHome() {
   const sun = nextSunday();
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
-  const isSun = sun === ymd(new Date());          // 오늘이 주일일 때만 '이번 주일'을 보여줌
-  const next = isSun ? addDays(sun, 7) : sun;      // 월~토에는 다가오는 주일이 '다음 주일'
+  const next = sun;                                // 월~일: 그 주의 주일(월~토는 다가오는 주일, 일요일은 오늘)이 '이번 주일'
   const nowD = new Date(), cmStart = ymd(new Date(nowD.getFullYear(), nowD.getMonth(), 1)), cmEnd = ymd(new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0));
   const [sermon, tasks, recentAtt, pgAll, chantEv] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
@@ -32,9 +35,7 @@ async function viewHome() {
 
   // 최근 2번의 기록된 주일 모두 출석하지 않은 아이 (2026-12-06 예배부터 센다: 그 전 기록은 제외)
   const att = recentAtt.data || [];
-  const days = [...new Set(att.map(a => a.sunday))].filter(d => d >= ABSENCE_FROM).sort().slice(-2);
-  let absent = [];
-  if (days.length === 2) absent = S.children.filter(c => !att.some(a => a.child_id === c.id && days.includes(a.sunday) && a.status === 'present'));
+  const { days, kids: absent } = absentKids(att);
   // 결석이 시작된 주일 이후의 연락 기록
   let contacts = [];
   if (absent.length) contacts = (await sb.from('absence_contacts').select('*').in('child_id', absent.map(c => c.id)).gte('created_at', days[0] + 'T00:00:00+09:00').order('created_at', { ascending: false })).data || [];
@@ -54,7 +55,6 @@ async function viewHome() {
   const pendingBanner = pc ? `<button class="card pend-banner" onclick="S.tab='admin';render()"><span>🔔 가입 승인 대기 <b>${pc}명</b></span><span class="pb-go">승인하기 ›</span></button>` : '';
   view().innerHTML = topbar('홈') + `
     ${pendingBanner}${chantBanner}
-    ${isSun ? sundayCard(sun, plan(sun), '오늘 주일', true, viewHome) : ''}
     <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries([...(pgAll.data || []), ...(sermon.data || [])].map(x => [x.sunday, x])), full: !pgAll.error }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
     ${(() => {
       // 내 할 일: 나에게 맡겨졌거나 내 사역(또는 전체)에 걸린 준비 + 이번 주일 내 담당
@@ -121,16 +121,16 @@ function sundayCard(day, s, label, full, after) {
     <div class="roles">${roles}</div>${act}${sup}${gd}<div id="rp-${day}"></div>${s?.updated_by ? `<div class="sub" style="margin-top:6px;text-align:right;font-size:11px">마지막 수정 ${esc(teacherName(s.updated_by))} · ${fmtTime(s.updated_at)}</div>` : ''}</div>`;
 }
 // 홈 '다음 주일' 카드: 왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주 (다음 주일 ~ 2027년 마지막 주일). 아래 ‹ › 버튼과 '다음 주일로' 버튼으로도 넘겨요
-const PAGER_LAST = '2027-12-26';
+const PAGER_LAST = '2028-12-31';
 const pgWeeks = (a, b) => Math.round((parse(b) - parse(a)) / 864e5 / 7);
-// 주일 번호는 해마다 새로 세요: 2026년은 2025-12-28~2026-12-27(53주), 2027년은 2027-01-03~2027-12-26(52주)
-const PG_YEARS = [['2025-12-28', '2026-12-27'], ['2027-01-03', '2027-12-26']];
+// 주일 번호는 해마다 새로 세요: 2026년은 2025-12-28~2026-12-27(53주), 2027년은 2027-01-03~2027-12-26(52주), 2028년은 2028-01-02~2028-12-31(53주)
+const PG_YEARS = [['2025-12-28', '2026-12-27'], ['2027-01-03', '2027-12-26'], ['2028-01-02', '2028-12-31']];
 function weekNo(day) { const y = PG_YEARS.find(([f, l]) => day >= f && day <= l) || PG_YEARS[1]; return [pgWeeks(y[0], day) + 1, pgWeeks(y[0], y[1]) + 1]; }
 function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
 function pagerInner(day, row) {
   const a = S.pager.anchor, [i, n] = weekNo(day);
-  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 처음으로 (${fmtDate(a)}) · ${i}번째 / 총 ${n}주</button>`;
-  return sundayCard(day, row, day === a ? '다음 주일' : '주일', true, viewHome)
+  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 이번 주일로 (${fmtDate(a)}) · ${i}번째 / 총 ${n}주</button>`;
+  return sundayCard(day, row, day === a ? '이번 주일' : '주일', true, viewHome)
     + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;
 }
 async function pageSunday(d) {
@@ -251,8 +251,7 @@ async function openSermon(sun, after = viewHome, mode = 'all') {
     const fields = {};
     Object.entries(cur).forEach(([k, v]) => { if ((v || '') !== String(orig(k))) fields[k] = k === 'offering_class' ? (+v || null) : (v || null); });
     if (!Object.keys(fields).length) { closeModal(true); return toast('바뀐 내용이 없어요'); }
-    closeModal(true);
-    await saveSundayFields(sun, fields, fnName);
+    try { await saveSundayFields(sun, fields, fnName); closeModal(true); } catch (e) { /* 저장 실패하면 입력한 내용이 그대로 남도록 창을 닫지 않는다 */ }
   };
 }
 function editSupplies(day, fn) {

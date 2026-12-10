@@ -6,7 +6,9 @@ const MAX_RECEIPTS = 5;
 const canHandle = () => isAdmin() || !!S.me?.is_treasurer;
 const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
 const claimTag = st => { const [l, c, b] = CLAIM_ST[st] || CLAIM_ST.submitted; return `<span class="tag" style="color:${c};background:${b};font-weight:700">${l}</span>`; };
-let CL = { items: [], mine: [], all: null, view: 'mine', filter: 'submitted', year: null, pics: [], keep: [] };
+let CL = { items: [], mine: [], all: null, view: 'mine', filter: 'submitted', year: null, pics: [], keep: [], seq: 0, draftId: null };
+// 합계에 넣는 해: 지급 완료된 청구는 연결한 예산 항목의 해, 나머지는 사용한 날의 해
+const claimYear = c => { const it = c.status === 'paid' && c.budget_item_id ? CL.items.find(i => i.id === c.budget_item_id) : null; return it ? it.year : +c.used_on.slice(0, 4); };
 
 // 교사 탭 바로가기 버튼 (처리하는 사람에게는 대기 건수도 보여줘요)
 function claimsShortcut() {
@@ -44,29 +46,33 @@ const itemName = id => CL.items.find(i => i.id === id)?.name || '';
 // ---------- 목록 ----------
 async function openClaims(view) {
   if (view) CL.view = view; else if (!canHandle()) CL.view = 'mine';
+  const my = ++CL.seq; CL.all = null; CL.err = false;
   modal('💳 지출 청구', '<div class="empty">불러오는 중…</div>');
   await loadClaimItems();
-  const { data } = await sb.from('expense_claims').select('*').eq('claimer_id', S.me.id).order('created_at', { ascending: false }).limit(100);
+  const { data, error } = await sb.from('expense_claims').select('*').eq('claimer_id', S.me.id).order('created_at', { ascending: false }).limit(100);
+  if (error) CL.err = true;
   CL.mine = data || [];
-  if (canHandle() && CL.view !== 'mine') await loadAllClaims();
+  if (canHandle()) await loadAllClaims();
+  if (my !== CL.seq) return; // 그 사이 다른 창을 열었으면 늦게 온 결과로 덮어쓰지 않는다
   drawClaims();
 }
 async function loadAllClaims() {
-  const { data } = await sb.from('expense_claims').select('*').order('created_at', { ascending: false }).limit(1000);
+  const { data, error } = await sb.from('expense_claims').select('*').order('created_at', { ascending: false }).limit(1000);
+  if (error) CL.err = true;
   CL.all = data || [];
 }
 function drawClaims() {
-  if (!document.getElementById('modal')) return;
+  if (!/지출 청구/.test(document.querySelector('#modal .head h2')?.textContent || '')) return; // 청구 목록 창이 아닐 때(다른 창·상세)는 그리지 않는다
   const pend = (CL.all || []).filter(c => c.status === 'submitted').length;
   const tabs = canHandle() ? `<div class="chips fit" style="margin-bottom:10px">
       <button class="chip ${CL.view === 'mine' ? 'on' : ''}" onclick="claimsView('mine')">내 청구</button>
       <button class="chip ${CL.view === 'handle' ? 'on' : ''}" onclick="claimsView('handle')">처리하기${pend ? ` ${pend}` : ''}</button>
       <button class="chip ${CL.view === 'sum' ? 'on' : ''}" onclick="claimsView('sum')">합계·예산</button></div>` : '';
-  document.querySelector('#modal .modal').innerHTML = `<div class="head"><h2>💳 지출 청구</h2><button class="x" onclick="closeModal()">×</button></div>${tabs}${CL.view === 'mine' ? mineHtml() : CL.view === 'handle' ? handleHtml() : sumHtml()}`;
+  document.querySelector('#modal .modal').innerHTML = `<div class="head"><h2>💳 지출 청구</h2><button class="x" onclick="closeModal()">×</button></div>${CL.err ? '<div class="card"><div class="sub" style="color:var(--warn)">청구 목록을 다 불러오지 못했어요. 인터넷을 확인하고 <button class="link-btn" onclick="openClaims()">다시 불러오기</button>를 눌러 주세요. 지금 보이는 목록은 일부일 수 있어요.</div></div>' : ''}${tabs}${CL.view === 'mine' ? mineHtml() : CL.view === 'handle' ? handleHtml() : sumHtml()}`;
 }
 async function claimsView(v) {
   CL.view = v;
-  if (v !== 'mine' && !CL.all) { await loadAllClaims(); }
+  if (v !== 'mine' && !CL.all) { const my = CL.seq; await loadAllClaims(); if (my !== CL.seq) return; }
   drawClaims();
 }
 const claimRow = (c, showWho) => `<div class="list-item" onclick="openClaim('${c.id}')" style="cursor:pointer"><div class="grow"><div><span class="name">${esc(c.title)}</span></div>
@@ -91,9 +97,9 @@ function handleHtml() {
 }
 function sumHtml() {
   const years = [...new Set(CL.items.map(i => i.year))].sort();
-  if (!CL.year) CL.year = years.length ? years[years.length - 1] : new Date().getFullYear();
+  if (!CL.year) { const cy = new Date().getFullYear(); CL.year = years.includes(cy) ? cy : years.length ? years[years.length - 1] : cy; }
   const yr = CL.year;
-  const inYear = (CL.all || []).filter(c => +c.used_on.slice(0, 4) === yr);
+  const inYear = (CL.all || []).filter(c => claimYear(c) === yr);
   const items = CL.items.filter(i => i.year === yr);
   const paidBy = id => inYear.filter(c => c.status === 'paid' && c.budget_item_id === id);
   const sumOf = a => a.reduce((x, c) => x + c.amount, 0);
@@ -106,7 +112,7 @@ function sumHtml() {
     const its = items.filter(i => (i.grp || '기타') === g), gb = its.reduce((x, i) => x + i.amount, 0), gu = its.reduce((x, i) => x + sumOf(paidBy(i.id)), 0);
     return `<div class="card"><div class="row between"><h3 style="margin:0">${esc(g)}</h3><span class="sub">예산 ${won(gb)}</span></div>
       <div class="row between" style="margin:2px 0 6px"><span>사용 <b>${won(gu)}</b></span>${left(gb, gu)}</div>
-      ${its.map(i => { const u = sumOf(paidBy(i.id)); return `<div class="list-item"><div class="grow"><span class="name" ${i.active ? '' : 'style="opacity:.5"'}>${esc(i.name)}</span>${i.active ? '' : ' <span class="sub">(숨김)</span>'}<div class="sub">예산 ${won(i.amount)} · ${paidBy(i.id).length}건</div></div><div style="text-align:right"><b>${won(u)}</b>${i.amount || u ? `<div class="sub">${left(i.amount, u)}</div>` : ''}</div><button class="x more" aria-label="항목 수정" onclick="editBudgetItem('${i.id}')">⋯</button></div>`; }).join('')}</div>`;
+      ${its.map(i => { const u = sumOf(paidBy(i.id)); return `<div class="list-item"><div class="grow" style="min-width:0"><span class="name" ${i.active ? '' : 'style="opacity:.5"'}>${esc(i.name)}</span>${i.active ? '' : ' <span class="sub">(숨김)</span>'}<div class="sub">예산 ${won(i.amount)} · ${paidBy(i.id).length}건</div></div><div style="text-align:right;flex:none;white-space:nowrap"><b>${won(u)}</b>${i.amount || u ? `<div class="sub">${left(i.amount, u)}</div>` : ''}</div><button class="x more" aria-label="항목 수정" onclick="editBudgetItem('${i.id}')">⋯</button></div>`; }).join('')}</div>`;
   }).join('');
   const tb = items.reduce((x, i) => x + i.amount, 0), tu = sumOf(paidAll);
   return `<div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" onclick="CL.year--;drawClaims()">◀</button><b>${yr}년 예산·지급</b><button class="btn ghost sm" onclick="CL.year++;drawClaims()">▶</button></div>
@@ -135,10 +141,10 @@ async function editBudgetItem(id) {
   el.querySelector('#bi-act').onclick = async () => { close(); await q(sb.from('budget_items').update({ active: !i.active }).eq('id', id), i.active ? '숨겼어요' : '다시 보여요'); await loadClaimItems(); drawClaims(); };
 }
 function claimsCsv() {
-  const yr = CL.year, cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = (CL.all || []).filter(c => +c.used_on.slice(0, 4) === yr).sort((a, b) => a.used_on.localeCompare(b.used_on));
+  const yr = CL.year, cell = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+$/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }; // 엑셀에서 수식으로 실행되지 않게
+  const rows = (CL.all || []).filter(c => claimYear(c) === yr).sort((a, b) => a.used_on.localeCompare(b.used_on));
   const head = ['사용일', '청구한 선생님', '내용', '금액', '상태', '예산 항목', '처리일', '메모', '반려 이유'];
-  const lines = rows.map(c => [c.used_on, teacherName(c.claimer_id), c.title, c.amount, CLAIM_ST[c.status][0], itemName(c.budget_item_id), c.handled_at ? c.handled_at.slice(0, 10) : '', c.memo || '', c.reject_reason || ''].map(cell).join(','));
+  const lines = rows.map(c => [c.used_on, teacherName(c.claimer_id), c.title, c.amount, CLAIM_ST[c.status][0], itemName(c.budget_item_id), c.handled_at ? ymd(new Date(c.handled_at)) : '', c.memo || '', c.reject_reason || ''].map(cell).join(','));
   const blob = new Blob(['﻿' + [head.map(cell).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `지출청구_${yr}.csv`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('내려받았어요');
@@ -157,12 +163,12 @@ async function shrinkImage(file) {
 }
 function newClaim(id) {
   const c = id ? CL.mine.find(x => x.id === id) : null;
-  CL.pics = []; CL.keep = c ? [...c.receipts] : [];
+  CL.pics = []; CL.keep = c ? [...c.receipts] : []; CL.draftId = c ? c.id : crypto.randomUUID();
   modal(c ? '청구 수정' : '새 청구', `
     <div class="card stack"><h3>쓴 돈</h3>
-      <label class="sub">사용한 날 <input id="cl-date" type="date" value="${esc(c?.used_on || ymd(new Date()))}" max="${ymd(new Date())}"></label>
+      <label class="sub">사용한 날 <input id="cl-date" type="date" value="${esc(c?.used_on || ymd(new Date()))}" min="2020-01-01" max="${ymd(new Date())}"></label>
       <label class="sub">어디에 썼나요? <input id="cl-title" value="${esc(c?.title || '')}" maxlength="100" placeholder="예: 5세반 색종이·풀 (다이소)"></label>
-      <label class="sub">금액 (원) <input id="cl-amount" inputmode="numeric" value="${c ? c.amount.toLocaleString('ko-KR') : ''}" placeholder="예: 12,500" oninput="const v=this.value.replace(/[^0-9]/g,'');this.value=v?(+v).toLocaleString('ko-KR'):''"></label>
+      <label class="sub">금액 (원) <input id="cl-amount" inputmode="numeric" value="${c ? c.amount.toLocaleString('ko-KR') : ''}" placeholder="예: 12,500" oninput="if(/[^0-9,\s]/.test(this.value))toast('금액은 숫자만 넣어 주세요 (예: 12500)');const v=this.value.replace(/[^0-9]/g,'');this.value=v?(+v).toLocaleString('ko-KR'):''"></label>
       <label class="sub">메모 (선택) <input id="cl-memo" value="${esc(c?.memo || '')}" maxlength="300" placeholder="회계 선생님께 알릴 말"></label></div>
     <div class="card stack"><h3>영수증 사진 <span class="sub">(최대 ${MAX_RECEIPTS}장)</span></h3>
       <div id="cl-pics" class="row" style="flex-wrap:wrap;gap:8px"></div>
@@ -174,8 +180,10 @@ function newClaim(id) {
   document.getElementById('cl-add').onclick = () => document.getElementById('cl-files').click();
   document.getElementById('cl-files').onchange = e => {
     const room = MAX_RECEIPTS - CL.keep.length - CL.pics.length;
-    const files = [...e.target.files].filter(f => f.type.startsWith('image/')).slice(0, Math.max(0, room));
-    if (e.target.files.length > files.length) toast(`사진은 ${MAX_RECEIPTS}장까지 올릴 수 있어요`);
+    const imgs = [...e.target.files].filter(f => /^image\/(jpeg|png|webp|gif|bmp)/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+    const files = imgs.slice(0, Math.max(0, room));
+    if (e.target.files.length > imgs.length) toast('사진 파일만 올릴 수 있어요. 아이폰 사진이 안 올라가면 카메라로 바로 찍어 주세요', 4500);
+    else if (imgs.length > files.length) toast(`사진은 ${MAX_RECEIPTS}장까지 올릴 수 있어요`);
     files.forEach(f => CL.pics.push({ file: f, url: URL.createObjectURL(f) })); e.target.value = ''; drawPics(c);
   };
   document.getElementById('cl-save').onclick = () => saveClaim(c);
@@ -187,31 +195,39 @@ function drawPics(c) {
     + CL.pics.map((p, i) => th(p.url, `CL.pics.splice(${i},1);drawPics()`)).join('') || '<div class="sub">아직 사진이 없어요</div>';
 }
 async function saveClaim(old) {
-  const used_on = val('cl-date'), title = val('cl-title'), amount = parseInt(val('cl-amount').replace(/[^0-9]/g, ''), 10) || 0, memo = val('cl-memo') || null;
+  const rawAmt = val('cl-amount'), used_on = val('cl-date'), title = val('cl-title'), memo = val('cl-memo') || null;
+  const amount = /^[0-9,\s]+$/.test(rawAmt) ? parseInt(rawAmt.replace(/[^0-9]/g, ''), 10) || 0 : 0;
   if (!used_on) return toast('사용한 날을 골라 주세요');
+  if (used_on < '2020-01-01' || used_on > ymd(new Date())) return toast('사용한 날이 올바르지 않아요. 날짜를 다시 확인해 주세요');
   if (!title) return toast('어디에 썼는지 적어 주세요');
-  if (!(amount > 0)) return toast('금액을 넣어 주세요');
+  if (!(amount > 0)) return toast(rawAmt ? '금액은 숫자만 넣어 주세요 (예: 12500)' : '금액을 넣어 주세요');
   if (amount > 100000000) return toast('금액이 너무 커요. 다시 확인해 주세요');
-  const btn = document.getElementById('cl-save'); btn.disabled = true; btn.textContent = '올리는 중…';
-  const id = old?.id || crypto.randomUUID(), uploaded = [];
+  if (!old && !CL.keep.length && !CL.pics.length && !await askForm('영수증 사진 없이 올릴까요?', [], '그대로 올리기')) return;
+  const btn = document.getElementById('cl-save'); if (!btn) return; btn.disabled = true; btn.textContent = '올리는 중…';
+  const id = old?.id || CL.draftId || (CL.draftId = crypto.randomUUID()), uploaded = [];
+  let sent = false, answered = false;
   try {
     for (let i = 0; i < CL.pics.length; i++) {
-      const blob = await shrinkImage(CL.pics[i].file), path = `${S.me.id}/${id}/${Date.now()}-${i}.jpg`;
+      let blob; try { blob = await shrinkImage(CL.pics[i].file); } catch (e) { const err = new Error('사진을 줄이지 못했어요. 다른 사진으로 해 보세요'); err.mine = true; throw err; }
+      const path = `${S.me.id}/${id}/${Date.now()}-${i}.jpg`;
       const { error } = await sb.storage.from('receipts').upload(path, blob, { contentType: 'image/jpeg' });
       if (error) throw error; uploaded.push(path);
     }
     const receipts = [...CL.keep, ...uploaded];
-    if (old) { const { error } = await sb.from('expense_claims').update({ used_on, title, amount, memo, receipts }).eq('id', id); if (error) throw error; }
-    else { const { error } = await sb.from('expense_claims').insert({ id, used_on, title, amount, memo, receipts }); if (error) throw error; }
+    sent = true;
+    if (old) { const { error } = await sb.from('expense_claims').update({ used_on, title, amount, memo, receipts }).eq('id', id); answered = true; if (error) throw error; }
+    else { const { error } = await sb.from('expense_claims').insert({ id, used_on, title, amount, memo, receipts }); answered = true; if (error && error.code !== '23505') throw error; }
     const removed = old ? old.receipts.filter(p => !CL.keep.includes(p)) : [];
     if (removed.length) await sb.storage.from('receipts').remove(removed);
+    CL.draftId = null;
     toast(old ? '수정했어요' : '청구를 올렸어요. 회계 선생님이 확인해요');
-    closeModal(true); openClaims('mine');
+    if (document.getElementById('cl-save')) { closeModal(true); openClaims('mine'); } // 저장하는 동안 창을 닫았으면 다시 띄우지 않는다
   } catch (e) {
     console.error(e);
-    if (uploaded.length) await sb.storage.from('receipts').remove(uploaded).catch(() => {});
-    btn.disabled = false; btn.textContent = old ? '수정 저장' : '청구하기';
-    toast('올리지 못했어요. 인터넷을 확인하고 다시 눌러 주세요');
+    // 서버에 저장 요청을 보낸 뒤 응답을 못 받았으면 저장됐을 수도 있으니 사진을 지우지 않는다 (같은 번호로 다시 눌러도 중복되지 않는다)
+    if (uploaded.length && !(sent && !answered)) await sb.storage.from('receipts').remove(uploaded).catch(() => {});
+    if (btn.isConnected) { btn.disabled = false; btn.textContent = old ? '수정 저장' : '청구하기'; }
+    toast(e.mine ? e.message : sent && !answered ? '인터넷이 불안정해요. 청구 목록에 올라갔는지 확인한 뒤, 없으면 다시 눌러 주세요' : '올리지 못했어요: ' + errKo(e), 5000);
   }
 }
 
@@ -222,12 +238,12 @@ async function openClaim(id) {
   const yr = +c.used_on.slice(0, 4), items = itemsFor(yr);
   modal(esc(c.title), `
     <div class="card"><div class="row between"><b style="font-size:20px">${won(c.amount)}</b>${claimTag(c.status)}</div>
-      <div class="list-item"><span class="grow sub">사용한 날</span><span>${fmtDate(c.used_on)}</span></div>
-      <div class="list-item"><span class="grow sub">청구한 선생님</span><span>${esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)')}</span></div>
-      ${c.memo ? `<div class="list-item"><span class="grow sub">메모</span><span>${esc(c.memo)}</span></div>` : ''}
-      ${c.budget_item_id ? `<div class="list-item"><span class="grow sub">예산 항목</span><span>${esc(itemName(c.budget_item_id))}</span></div>` : ''}
-      ${c.status === 'rejected' && c.reject_reason ? `<div class="list-item"><span class="grow sub">반려 이유</span><span style="color:var(--warn)">${esc(c.reject_reason)}</span></div>` : ''}
-      ${c.handled_at ? `<div class="list-item"><span class="grow sub">처리</span><span>${esc(teacherName(c.handled_by) || '')} · ${fmtTime(c.handled_at)}</span></div>` : ''}</div>
+      <div class="list-item"><span class="sub" style="flex:none;margin-right:14px">사용한 날</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${fmtDate(c.used_on)}</span></div>
+      <div class="list-item"><span class="sub" style="flex:none;margin-right:14px">청구한 선생님</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)')}</span></div>
+      ${c.memo ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">메모</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(c.memo)}</span></div>` : ''}
+      ${c.budget_item_id ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">예산 항목</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(itemName(c.budget_item_id))}</span></div>` : ''}
+      ${c.status === 'rejected' && c.reject_reason ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">반려 이유</span><span class="grow" style="text-align:right;overflow-wrap:anywhere;color:var(--warn)">${esc(c.reject_reason)}</span></div>` : ''}
+      ${c.handled_at ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">처리</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(teacherName(c.handled_by) || '')} · ${fmtTime(c.handled_at)}</span></div>` : ''}</div>
     <div class="card"><h3>영수증 사진 <span class="sub">${c.receipts.length}장</span></h3><div id="cl-view" class="row" style="flex-wrap:wrap;gap:8px">${c.receipts.length ? '<div class="sub">불러오는 중…</div>' : '<div class="sub">올린 사진이 없어요</div>'}</div></div>
     ${handler && c.status === 'submitted' ? `<div class="card stack"><h3>처리하기</h3>
         <select id="cl-item"><option value="">예산 항목 고르기</option>${itemOpts(items, c.budget_item_id)}</select>
@@ -244,18 +260,24 @@ async function openClaim(id) {
   if ($('cl-adel')) $('cl-adel').onclick = () => delClaim(c);
   if ($('cl-pay')) $('cl-pay').onclick = async () => {
     const bid = $('cl-item').value; if (!bid) return toast('예산 항목을 먼저 골라 주세요');
-    if (!await askForm(`${won(c.amount)} 지급 완료로 할까요?`, [])) return;
-    await q(sb.from('expense_claims').update({ status: 'paid', budget_item_id: bid }).eq('id', c.id), '지급 완료로 바꿨어요'); afterHandle();
+    if (!await askForm(`${won(c.amount)} 지급 완료로 할까요?`, [], '지급 완료')) return;
+    await handleClaim(c, { status: 'paid', budget_item_id: bid }, '지급 완료로 바꿨어요');
   };
   if ($('cl-rej')) $('cl-rej').onclick = async () => {
     let v;
     do { v = await askForm('반려할까요?', [{ id: 'why', label: '이유 (청구한 선생님께 보여요)', placeholder: '예: 영수증 글자가 안 보여요', max: 200, value: v?.why || '' }], '반려'); if (!v) return; if (!v.why) toast('반려 이유를 적어 주세요'); } while (!v.why);
-    await q(sb.from('expense_claims').update({ status: 'rejected', reject_reason: v.why, budget_item_id: null }).eq('id', c.id), '반려했어요'); afterHandle();
+    await handleClaim(c, { status: 'rejected', reject_reason: v.why, budget_item_id: null }, '반려했어요');
   };
   if ($('cl-undo')) $('cl-undo').onclick = async () => {
-    if (!await askForm('접수 상태로 되돌릴까요?', [])) return;
-    await q(sb.from('expense_claims').update({ status: 'submitted' }).eq('id', c.id), '되돌렸어요'); afterHandle();
+    if (!await askForm('접수 상태로 되돌릴까요?', [], '되돌리기')) return;
+    await handleClaim(c, { status: 'submitted' }, '되돌렸어요');
   };
+}
+// 처리는 '내가 본 그 상태·금액' 그대로일 때만 반영한다. 그 사이 다른 사람이 바꿨거나 청구한 선생님이 고쳤으면 알려 주고 목록을 새로 불러온다.
+async function handleClaim(c, patch, okMsg) {
+  const rows = await q(sb.from('expense_claims').update(patch).eq('id', c.id).eq('status', c.status).eq('amount', c.amount).select('id'));
+  if (!rows || !rows.length) toast('그 사이 청구가 바뀌었어요. 목록을 새로 불러왔어요. 다시 확인해 주세요', 5000); else toast(okMsg);
+  afterHandle();
 }
 async function afterHandle() { CL.all = null; closeModal(true); await openClaims('handle'); }
 async function showReceipts(c) {
@@ -272,8 +294,8 @@ async function showReceipts(c) {
 }
 async function delClaim(c) {
   if (!await askDelete('이 청구를 지울까요?', `${c.title} · ${won(c.amount)}\n사진도 함께 지워지고 되돌릴 수 없어요.`)) return;
-  if (c.receipts.length) await sb.storage.from('receipts').remove(c.receipts);
-  await q(sb.from('expense_claims').delete().eq('id', c.id), '지웠어요');
+  await q(sb.from('expense_claims').delete().eq('id', c.id), '지웠어요'); // 청구를 먼저 지우고, 성공한 뒤에 사진을 지운다
+  if (c.receipts.length) await sb.storage.from('receipts').remove(c.receipts).catch(() => {});
   CL.mine = CL.mine.filter(x => x.id !== c.id); if (CL.all) CL.all = CL.all.filter(x => x.id !== c.id);
   closeModal(true); openClaims(CL.view);
 }

@@ -3,7 +3,7 @@ async function viewAdmin() {
   view().innerHTML = topbar('관리') + '<div class="empty">불러오는 중…</div>';
   await loadCore();
   const pending = S.teachers.filter(t => !t.approved);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = ymd(new Date()).slice(0, 7);
   const { data: codeRow } = await sb.from('app_settings').select('value').eq('key', 'signup_code').maybeSingle();
   const signupCode = (codeRow?.value || '').trim();
   const { data: att } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', month + '-01').lte('sunday', lastSunday());
@@ -78,15 +78,20 @@ function openPromote(auto) {
     if (!ch.length) return toast('바뀐 반이 없어요');
     const grad = ch.filter(s => s.value === 'grad').length;
     if (!await askDelete(`${ch.length}명의 반을 바꿀까요?`, `${ch.length - grad}명 반 이동${grad ? `, ${grad}명 졸업(명단에서 빠지고 기록은 남아요)` : ''}`, '바꾸기')) return;
-    for (const s of ch) await q(sb.from('children').update(s.value === 'grad' ? { active: false } : { class_id: +s.value }).eq('id', s.dataset.kid));
+    let done = 0;
+    try { for (const s of ch) { await q(sb.from('children').update(s.value === 'grad' ? { active: false } : { class_id: +s.value }).eq('id', s.dataset.kid)); done++; } }
+    catch (e) { await loadCore(); closeModal(true); viewAdmin(); return toast(`${ch.length}명 중 ${done}명만 바뀌었어요. 명단을 확인하고 나머지를 다시 해 주세요`, 6000); } // 중간에 끊기면 얼마나 반영됐는지 알려준다
     toast(`${ch.length}명 반을 바꿨어요`); await loadCore(); closeModal(true); viewAdmin();
   };
 }
 // 승인: 역할·사역·반을 정하는 창에서 함께 저장
 function approve(id) { openTeacher(id, true); }
+// 지운 선생님의 로그인 계정도 함께 지운다 (그래야 같은 이메일로 다시 가입할 수 있어요). 실패해도 화면 동작에는 영향 없음
+function dropAuthUser(id) { sb.functions.invoke('notify-signup', { body: { action: 'delete_user', user_id: id } }).catch(e => console.error(e)); }
 async function rejectT(id) {
   if (!await askDelete(`${teacherName(id)} 선생님의 가입 신청을 거절할까요?`, '거절하면 승인 대기 목록에서 사라져요.', '거절')) return;
-  await q(sb.from('teachers').delete().eq('id', id), '거절했어요'); viewAdmin();
+  await q(sb.from('teachers').delete().eq('id', id), '거절했어요'); dropAuthUser(id); viewAdmin();
+  // 거절당한 사람이 로그인하면 '이 계정으로는 들어갈 수 없어요' 안내가 떠요
 }
 function openTeacher(id, approving = false) {
   const t = S.teachers.find(x => x.id === id);
@@ -97,7 +102,7 @@ function openTeacher(id, approving = false) {
     <div class="card stack"><h3>역할</h3>
       <select id="tt-role">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${t.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <label class="row" style="padding:8px 0 0"><input type="checkbox" id="tt-treasurer" ${t.is_treasurer ? 'checked' : ''} style="width:20px;height:20px">회계 담당 <span class="sub">(지출 청구를 처리해요)</span></label>
-      <div class="sub">관리자: 모든 반 수정·교사 승인 / 교사: 배정된 반만 수정 / 설교자: 설교 입력, 나머지는 보기만 (주일 예배 정보는 모든 선생님이 수정해요)</div></div>
+      <div class="sub">관리자: 모든 반 수정·교사 승인 / 교사: 배정된 반만 수정 / 설교자: 교사와 같아요 (반이 배정되면 그 반을 수정). 주일 예배 정보는 모든 선생님이 수정해요</div></div>
     <div class="card"><h3>사역</h3>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="tt-duty" value="${d}" ${t.duties.includes(d) ? 'checked' : ''} style="width:20px;height:20px">${d} <span class="sub">${DUTY_DESC[d]}</span></label>`).join('')}</div>
     <div class="card"><h3>반 배정</h3>${S.classes.map(c => { const cur = tc.find(y => y.class_id === c.id); return `<div class="row" style="padding:4px 0"><span class="grow">${esc(c.name)}</span>
       <select class="tt-cls" data-cid="${c.id}" style="width:120px"><option value="">-</option><option ${cur?.position === '담임' ? 'selected' : ''}>담임</option><option ${cur?.position === '보조' ? 'selected' : ''}>보조</option></select></div>`; }).join('')}</div>
@@ -110,14 +115,19 @@ function openTeacher(id, approving = false) {
   };
   document.getElementById('tt-save').onclick = async () => {
     const duties = [...document.querySelectorAll('.tt-duty:checked')].map(x => x.value);
-    await q(sb.from('teachers').update({ name: val('tt-name') || t.name, title: val('tt-title').trim() || null, role: val('tt-role'), is_treasurer: document.getElementById('tt-treasurer').checked, duties, ...(approving ? { approved: true } : {}) }).eq('id', id));
-    await q(sb.from('teacher_classes').delete().eq('teacher_id', id));
+    const newRole = val('tt-role');
+    if (t.role === 'admin' && newRole !== 'admin' && !S.teachers.some(x => x.id !== id && x.role === 'admin' && x.approved)) return toast('관리자가 한 명뿐이라 역할을 바꿀 수 없어요. 다른 선생님을 먼저 관리자로 정해 주세요', 4500);
+    const upd = await q(sb.from('teachers').update({ name: val('tt-name') || t.name, title: val('tt-title').trim() || null, role: newRole, is_treasurer: document.getElementById('tt-treasurer').checked, duties, ...(approving ? { approved: true } : {}) }).eq('id', id).select('id'));
+    if (!upd || !upd.length) return toast('저장되지 않았어요. 관리자 권한이 바뀌었는지 확인해 주세요', 4500);
+    // 반 배정: 새 배정을 먼저 넣고 빠진 반만 지운다 (중간에 끊겨도 기존 배정이 통째로 사라지지 않게)
     const rows = [...document.querySelectorAll('.tt-cls')].filter(s => s.value).map(s => ({ teacher_id: id, class_id: +s.dataset.cid, position: s.value }));
-    if (rows.length) await q(sb.from('teacher_classes').insert(rows));
+    if (rows.length) await q(sb.from('teacher_classes').upsert(rows, { onConflict: 'teacher_id,class_id' }));
+    const keep = rows.map(r => r.class_id);
+    await q(keep.length ? sb.from('teacher_classes').delete().eq('teacher_id', id).not('class_id', 'in', `(${keep.join(',')})`) : sb.from('teacher_classes').delete().eq('teacher_id', id));
     toast(approving ? `${val('tt-name') || t.name} 선생님을 승인했어요` : '저장했어요'); closeModal(); await loadCore(); if (id === S.me.id) S.me = S.teachers.find(x => x.id === id); render();
   };
   const del = document.getElementById('tt-del');
-  if (del) del.onclick = async () => { if (!await askDelete(`${t.name} 선생님 계정을 삭제할까요?`, '앱에 더 이상 들어올 수 없어요. 그동안 남긴 기록은 지워지지 않아요.')) return; await q(sb.from('teachers').delete().eq('id', id), '삭제했어요'); closeModal(); viewAdmin(); };
+  if (del) del.onclick = async () => { if (!await askDelete(`${t.name} 선생님 계정을 삭제할까요?`, '앱에 더 이상 들어올 수 없어요. 그동안 남긴 기록은 지워지지 않아요.')) return; await q(sb.from('teachers').delete().eq('id', id), '삭제했어요'); dropAuthUser(id); closeModal(); viewAdmin(); };
 }
 let itemBack = null;
 function backToItems() { if (S.tab === 'admin') viewAdmin(); else openItemManager(itemBack); }

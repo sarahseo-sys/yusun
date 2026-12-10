@@ -46,10 +46,20 @@ const lastSunday = () => { const d = new Date(); d.setDate(d.getDate() - d.getDa
 const nextSunday = () => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return ymd(d); };
 const fmtDate = s => { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
 const fmtTime = s => { const d = new Date(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
-function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2000); }
+function toast(msg, ms = 2000) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+// 서버·네트워크 오류를 선생님이 알아볼 수 있는 한국어로
+function errKo(e) {
+  const m = String(e?.message || e || ''), code = e?.code || '';
+  if (/row-level|permission denied|403/.test(m) || code === '42501') return '권한이 없어요';
+  if (/Failed to fetch|NetworkError|Load failed|network|timeout|AbortError/i.test(m)) return '인터넷 연결을 확인하고 다시 해 주세요';
+  if (/JWT|expired|not authenticated|401/i.test(m)) return '로그인이 끊겼어요. 앱을 다시 열어 주세요';
+  if (code === '23505' || /duplicate key/.test(m)) return '이미 저장돼 있어요';
+  if (/[가-힣]/.test(m)) return m;
+  return '잠시 뒤 다시 해 주세요 (' + m.slice(0, 60) + ')';
+}
 async function q(promise, okMsg) {
   const { data, error } = await promise;
-  if (error) { console.error(error); toast('저장하지 못했어요: ' + (error.message.includes('row-level') ? '권한이 없어요' : error.message)); throw error; }
+  if (error) { console.error(error); toast('저장하지 못했어요: ' + errKo(error), 4000); throw error; }
   if (okMsg) toast(okMsg);
   return data;
 }
@@ -70,6 +80,7 @@ const safetyOf = id => S.safety.filter(s => s.child_id === id);
 function resetState() {
   closeModal(true); document.getElementById('confirm')?.remove();
   Object.assign(S, { me: null, tab: 'home', attDate: null, attClass: null, children: [], safety: [], teachers: [] });
+  if (typeof CL !== 'undefined') Object.assign(CL, { items: [], mine: [], all: null, view: 'mine', year: null, pics: [], keep: [] }); // 다른 계정으로 들어와도 앞 사람 화면이 남지 않게
 }
 async function logout() {
   if (!await askDelete('로그아웃할까요?', '다시 들어오려면 이메일과 비밀번호를 입력해야 해요.', '로그아웃')) return;
@@ -86,18 +97,20 @@ async function boot() {
   try {
     if (S.recovering && S.session) { renderNewPassword(); return; }
     if (!S.session) { renderAuth(); return; }
-    const { data: me } = await sb.from('teachers').select('*').eq('id', S.session.user.id).maybeSingle();
+    const { data: me, error: meErr } = await sb.from('teachers').select('*').eq('id', S.session.user.id).maybeSingle();
+    if (meErr) { renderBootError(); return; } // 서버·인터넷 문제를 '승인 대기'로 잘못 보여주지 않는다
     S.me = me;
-    if (!me || !me.approved) { renderPending(); return; }
-    S.attDate = S.attDate || lastSunday();
-    await loadCore();
+    if (!me) { renderNoAccount(); return; }
+    if (!me.approved) { renderPending(); return; }
+    S.attDate = S.attDate || lastSunday(); S._lastSun = lastSunday();
+    try { await loadCore(true); } catch (e) { S.me = null; renderBootError(); return; }
     if (S.attClass == null || myClassIds().length) S.attClass = myClassIds()[0] || S.attClass || S.classes[0]?.id;
     armBack();
     render();
   } finally { booting = false; }
 }
 
-async function loadCore() {
+async function loadCore(strict) {
   const [classes, teachers, tclasses, children, safety, items, totals] = await Promise.all([
     sb.from('classes').select('*').order('sort'),
     sb.from('teachers').select('*').order('name'),
@@ -107,6 +120,7 @@ async function loadCore() {
     sb.from('talent_items').select('*').order('sort'),
     sb.from('talent_totals').select('*'),
   ]);
+  if (strict) { const bad = [classes, teachers, children].find(r => r.error); if (bad) throw bad.error; } // 시작할 때 핵심 목록을 못 받으면 빈 화면 대신 다시 시도 안내
   S.classes = classes.data || []; S.teachers = teachers.data || []; S.tclasses = tclasses.data || [];
   S.children = children.data || []; S.safety = safety.data || []; S.items = items.data || [];
   S.totals = Object.fromEntries((totals.data || []).map(t => [t.child_id, t.total]));
@@ -122,9 +136,10 @@ function renderAuth(mode = 'login') {
     <div class="lockup"><img src="/icon-192.png" alt=""><div><div class="l1">좋은교회</div><div class="l2">유치부 교사방</div></div></div>
     <p class="sub" style="text-align:center">초대받은 선생님만 쓸 수 있어요</p>
     <div class="card stack">
-      ${mode === 'signup' ? '<input id="a-name" placeholder="이름 (예: 홍길동)">' : ''}
+      ${mode === 'signup' ? '<input id="a-name" placeholder="이름 (예: 홍길동)" maxlength="20">' : ''}
       <input id="a-email" type="email" placeholder="이메일" autocomplete="email">
       <input id="a-pw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}">
+      <label class="row sub" style="padding:0"><input type="checkbox" id="a-show" style="width:20px;height:20px">비밀번호 보기</label>
       ${mode === 'signup' ? `<input id="a-code" placeholder="가입 코드 (모르면 비워두세요)" autocomplete="off" autocapitalize="off" maxlength="20">
       <div id="a-extra" class="stack" style="display:none">
         <div class="sub">코드가 맞으면 바로 시작해요. 맡은 반과 사역을 골라주세요.</div>
@@ -139,6 +154,10 @@ function renderAuth(mode = 'login') {
       <div class="sub">가입한 이메일이 기억나지 않으면 부장 선생님(관리자)께 물어보세요.</div></div>` : ''}
     <div class="sub" style="text-align:center;margin-top:28px;font-size:12px">${esc(INFO.church)} · ${esc(INFO.version)}</div></div>`;
   document.getElementById('a-switch').onclick = () => renderAuth(mode === 'signup' ? 'login' : 'signup');
+  document.getElementById('a-show').onchange = e => { document.getElementById('a-pw').type = e.target.checked ? 'text' : 'password'; };
+  document.querySelectorAll('.auth input[type=text],.auth input[type=email],.auth input[type=password],.auth input:not([type])').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('a-go')?.click(); } }); // 엔터로 바로 로그인·가입
+  const linkErr = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('error_description') || (/error=access_denied|otp_expired/.test(location.hash) ? 'x' : '');
+  if (linkErr) { toast('메일 링크가 만료됐거나 이미 썼어요. 로그인하거나 비밀번호 찾기로 새 링크를 받아 주세요', 6000); history.replaceState(null, '', location.pathname); }
   if (mode === 'signup') {
     const codeEl = document.getElementById('a-code');
     codeEl.oninput = () => { const on = !!codeEl.value.trim(); document.getElementById('a-extra').style.display = on ? '' : 'none'; document.getElementById('a-nocode').style.display = on ? 'none' : ''; };
@@ -153,12 +172,14 @@ function renderAuth(mode = 'login') {
       const code = document.getElementById('a-code').value.trim();
       const classes = code ? [...document.querySelectorAll('.a-cls:checked')].map(cb => ({ id: +cb.value, position: document.querySelector(`.a-pos[data-id="${cb.value}"]`).value })) : [];
       const duties = code ? [...document.querySelectorAll('.a-duty:checked')].map(cb => cb.value) : [];
+      if (!email || password.length < 6) return toast(!email ? '이메일을 적어주세요' : '비밀번호는 6자 이상으로 적어주세요');
       const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name, code, classes, duties }, emailRedirectTo: location.origin } });
-      if (error) return toast(error.message);
+      if (error) return toast(/already|registered/i.test(error.message) ? '이미 가입된 이메일이에요. 로그인해 주세요' : /password/i.test(error.message) ? '비밀번호를 더 길게 만들어 주세요' : errKo(error), 4000);
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return toast('이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 써 주세요', 5000);
       if (!data.session) { $app.innerHTML = `<div class="auth"><div class="card"><h3>메일을 확인해 주세요</h3><p class="sub">${esc(email)}로 보낸 확인 링크를 누른 뒤 로그인하면 돼요. 그다음 가입 코드가 맞으면 바로 쓸 수 있고, 아니면 관리자가 승인해야 해요.</p><button class="btn" onclick="renderAuth()">로그인 화면으로</button></div></div>`; }
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) toast(error.message.includes('Invalid') ? '이메일이나 비밀번호가 맞지 않아요' : error.message.includes('confirmed') ? '메일의 확인 링크를 먼저 눌러주세요' : error.message);
+      if (error) toast(error.message.includes('Invalid') ? '이메일이나 비밀번호가 맞지 않아요' : error.message.includes('confirmed') ? '메일의 확인 링크를 먼저 눌러주세요' : errKo(error), 4000);
     }
   };
 }
@@ -190,9 +211,19 @@ function renderNewPassword() {
     toast('비밀번호를 바꿨어요'); boot();
   };
 }
+function renderBootError() {
+  $app.innerHTML = `<div class="auth"><div class="card"><h3>연결이 잘 안 돼요</h3>
+    <p class="sub">서버에서 정보를 받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요. 계속 안 되면 부장 선생님께 알려 주세요.</p>
+    <div class="row"><button class="btn" onclick="boot()">다시 시도</button><button class="btn ghost" onclick="logout()">로그아웃</button></div></div></div>`;
+}
+function renderNoAccount() {
+  $app.innerHTML = `<div class="auth"><div class="card"><h3>이 계정으로는 들어갈 수 없어요</h3>
+    <p class="sub">가입 신청이 거절됐거나 계정이 삭제됐어요. 잘못된 것 같으면 부장 선생님(관리자)께 물어보세요.</p>
+    <div class="row"><button class="btn ghost" onclick="boot()">다시 확인</button><button class="btn warn" onclick="logout()">로그아웃</button></div></div></div>`;
+}
 function renderPending() {
   $app.innerHTML = `<div class="auth"><div class="card"><h3>승인을 기다리고 있어요</h3>
-    <p class="sub">${esc(S.me?.name || '')} 선생님, 가입 신청이 접수됐어요. 부장 선생님이나 관리자가 승인하면 바로 쓸 수 있어요.</p>
+    <p class="sub">${esc(S.me?.name || '')} 선생님, 가입 신청이 접수됐어요. 부장 선생님이나 관리자가 승인하면 바로 쓸 수 있어요. (가입 코드를 넣었는데 이 화면이 보이면 코드가 맞지 않은 거예요. 그래도 관리자가 승인해 드려요.)</p>
     <div class="row"><button class="btn ghost" onclick="boot()">새로고침</button><button class="btn warn" onclick="logout()">로그아웃</button></div></div></div>`;
 }
 
@@ -309,3 +340,10 @@ function openAppInfo() {
   document.getElementById('info-x').onclick = () => el.remove();
   document.getElementById('info-refresh').onclick = () => refreshApp();
 }
+
+// 비밀번호 찾기·새 비밀번호 화면에서도 엔터로 진행
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.matches?.('.auth input')) return;
+  const go = ['f-go', 'n-go'].map(id => document.getElementById(id)).find(Boolean);
+  if (go) { e.preventDefault(); go.click(); }
+});

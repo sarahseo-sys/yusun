@@ -3,7 +3,12 @@
 ['openChild', 'openTalent', 'openTalentStats', 'openPrayers', 'openChildForm', 'openSermon', 'openEvent', 'openTask',
  'openMy', 'openNoticeStatus', 'openNotice', 'openNoticeView', 'openPromote', 'openGone', 'openChangeLog', 'openMonthly', 'openTeacher', 'openItemManager', 'openItemUsage', 'openClaims', 'openClaim', 'newClaim'].forEach(name => {
   const orig = window[name]; if (typeof orig !== 'function') return;
-  window[name] = function (...a) { S._opening = { name, fn: () => window[name](...a) }; return orig.apply(this, a); };
+  window[name] = function (...a) {
+    const mine = { name, fn: () => window[name](...a) }; S._opening = mine;
+    const r = orig.apply(this, a), clear = () => { if (S._opening === mine) S._opening = null; }; // 창이 안 열린 채 끝나면 표시를 지워서 다음 창에 잘못 붙지 않게
+    if (r && r.then) r.then(clear, clear); else clear();
+    return r;
+  };
 });
 // 2) 화면 어디서든 오른쪽으로 밀면 한 단계 뒤로. 가로로 넘기는 영역(반 고르기 등)과 입력칸에서는 동작하지 않아요.
 // 화면 왼쪽 끝(40px)에서 시작한 밀기는 휴대폰 자체 뒤로가기에 맡겨요 (아이폰 설치 앱은 자체 기능이 없어서 끝에서도 동작).

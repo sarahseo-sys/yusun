@@ -7,6 +7,9 @@ import webpush from "npm:web-push@3.6.7";
 // 2) 주일 안내: 각자 정한 요일·시간(기본 일요일 07:30)에 다가오는 주일의 설교·담당·안전 메모 (10분마다 예약 작업이 비밀값을 붙여 호출)
 // 3) 공지에 댓글이 달리면 공지 쓴 선생님께 알림
 // 4) 미리 받아보기: 로그인한 교사 본인 기기에만 지금 시점의 안내를 보냄
+// 5) 지출 청구가 지급 완료·반려되면 청구한 선생님께 알림 (DB 트리거가 호출)
+// 6) 관리자가 teachers 행을 지운 뒤 남은 로그인 계정(auth)을 함께 지움 (delete_user)
+// 알림마다 tag(서로 덮어쓰지 않게)와 url(?go=…, 누르면 그 화면으로)을 붙인다.
 // 서명 키와 예약 호출 비밀값은 push_config 표에만 있고 코드에는 없다.
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = {
@@ -119,7 +122,7 @@ async function digestRun() {
   for (const u of due.filter((x) => msgs[x].hasDuty)) {
     const dup = await db.from("push_digest_sent").insert({ user_id: u, sunday: msgs[u].sunday, sent_on: ymd(now) });
     if (dup.error) continue;
-    const r = await sendAll((subs || []).filter((x) => x.user_id === u), JSON.stringify({ title: msgs[u].title, body: msgs[u].body, url: "/" }));
+    const r = await sendAll((subs || []).filter((x) => x.user_id === u), JSON.stringify({ title: msgs[u].title, body: msgs[u].body, url: "/?go=home", tag: "kt-digest" }));
     sent += r.sent;
   }
   return { due: due.length, duty: due.filter((x) => msgs[x].hasDuty).length, sent };
@@ -151,7 +154,42 @@ Deno.serve(async (req) => {
       if (!subs?.length) return json({ sent: 0, note: "no subscriptions" });
       // 미리 받아보기: 지금 시점의 실제 주일 안내를 내 기기로
       const m = (await digestFor([u.user.id]))[u.user.id];
-      return json(await sendAll(subs, JSON.stringify({ title: "[미리보기] " + m.title, body: m.body, url: "/" })));
+      return json(await sendAll(subs, JSON.stringify({ title: "[미리보기] " + m.title, body: m.body, url: "/?go=home", tag: "kt-preview" })));
+    }
+
+    // 관리자가 거절·삭제해서 teachers 행이 사라진 사람의 로그인 계정을 함께 지움 (그래야 같은 이메일로 다시 가입할 수 있음)
+    // 호출한 사람은 관리자여야 하고, 대상은 teachers 행이 이미 없는 계정만 지운다.
+    if (body.action === "delete_user") {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: u } = await db.auth.getUser(token);
+      if (!u?.user) return json({ error: "login required" }, 401);
+      const { data: me } = await db.from("teachers").select("role,approved").eq("id", u.user.id).maybeSingle();
+      if (!me?.approved || me.role !== "admin") return json({ error: "admin only" }, 403);
+      const target = String(body.user_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(target) || target === u.user.id) return json({ error: "bad request" }, 400);
+      const { data: still } = await db.from("teachers").select("id").eq("id", target).maybeSingle();
+      if (still) return json({ error: "teacher still exists" }, 409);
+      const del = await db.auth.admin.deleteUser(target);
+      if (del.error) return json({ error: "delete failed", detail: del.error.message }, 500);
+      return json({ deleted: true });
+    }
+
+    // 지출 청구가 지급 완료·반려되면 청구한 선생님께 알림 (처리할 때마다 한 번만)
+    if (typeof body.claim_id === "string") {
+      const claim = await db.from("expense_claims").update({ pushed: true }).eq("id", body.claim_id).eq("pushed", false).in("status", ["paid", "rejected"]).select("id,claimer_id,title,amount,status,reject_reason").maybeSingle();
+      const c = claim.data;
+      if (!c) return json({ skipped: "already sent or not handled" });
+      const { data: owner } = await db.from("teachers").select("approved").eq("id", c.claimer_id).maybeSingle();
+      if (!owner?.approved) return json({ skipped: "owner not approved" });
+      const { data: subs } = await db.from("push_subs").select("*").eq("user_id", c.claimer_id);
+      if (!subs?.length) return json({ sent: 0, note: "no subscriptions" });
+      const won = Number(c.amount).toLocaleString("ko-KR") + "원";
+      const what = `${String(c.title || "").slice(0, 30)} · ${won}`;
+      return json(await sendAll(subs, JSON.stringify({
+        title: c.status === "paid" ? "💳 지출 청구가 지급 완료됐어요" : "💳 지출 청구가 반려됐어요",
+        body: c.status === "paid" ? what : what + (c.reject_reason ? "\n이유: " + String(c.reject_reason).slice(0, 80) : ""),
+        url: "/?go=claims", tag: `kt-claim-${c.id}`,
+      })));
     }
 
     // 공지에 댓글이 달리면 공지 글쓴이에게 알림 (댓글 하나당 한 번만, 본인 댓글은 제외)
@@ -169,7 +207,7 @@ Deno.serve(async (req) => {
       return json(await sendAll(subs, JSON.stringify({
         title: `💬 ${String(n.title || "").slice(0, 30)}`,
         body: `${String(au?.name || "").slice(0, 20)} 선생님: ${String(c.body || "").slice(0, 80)}`,
-        url: "/",
+        url: "/?go=notice", tag: `kt-comment-${c.id}`,
       })));
     }
 
@@ -188,7 +226,7 @@ Deno.serve(async (req) => {
     return json(await sendAll(subs, JSON.stringify({
       title: "새 가입 신청",
       body: `${String(t.name || "").slice(0, 20)} 선생님이 가입을 신청했어요`,
-      url: "/",
+      url: "/?go=admin", tag: `kt-signup-${teacher_id}`,
     })));
   } catch (e) {
     console.error(e);
