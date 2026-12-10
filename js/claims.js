@@ -112,7 +112,7 @@ function sumHtml() {
     const its = items.filter(i => (i.grp || '기타') === g), gb = its.reduce((x, i) => x + i.amount, 0), gu = its.reduce((x, i) => x + sumOf(paidBy(i.id)), 0);
     return `<div class="card"><div class="row between"><h3 style="margin:0">${esc(g)}</h3><span class="sub">예산 ${won(gb)}</span></div>
       <div class="row between" style="margin:2px 0 6px"><span>사용 <b>${won(gu)}</b></span>${left(gb, gu)}</div>
-      ${its.map(i => { const u = sumOf(paidBy(i.id)); return `<div class="list-item"><div class="grow" style="min-width:0"><span class="name" ${i.active ? '' : 'style="opacity:.5"'}>${esc(i.name)}</span>${i.active ? '' : ' <span class="sub">(숨김)</span>'}<div class="sub">예산 ${won(i.amount)} · ${paidBy(i.id).length}건</div></div><div style="text-align:right;flex:none;white-space:nowrap"><b>${won(u)}</b>${i.amount || u ? `<div class="sub">${left(i.amount, u)}</div>` : ''}</div><button class="x more" aria-label="항목 수정" onclick="editBudgetItem('${i.id}')">⋯</button></div>`; }).join('')}</div>`;
+      ${its.map(i => { const u = sumOf(paidBy(i.id)); return `<div class="list-item"><div class="grow" style="min-width:0"><div class="row between" style="align-items:flex-start"><span class="name" ${i.active ? '' : 'style="opacity:.5"'}>${esc(i.name)}${i.active ? '' : ' <span class="sub">(숨김)</span>'}</span><b style="flex:none;white-space:nowrap">${won(u)}</b></div><div class="sub">예산 ${won(i.amount)} · ${paidBy(i.id).length}건</div>${i.amount || u ? `<div class="sub" style="text-align:right">${left(i.amount, u)}</div>` : ''}</div><button class="x more" aria-label="항목 수정" onclick="editBudgetItem('${i.id}')">⋯</button></div>`; }).join('')}</div>`;
   }).join('');
   const tb = items.reduce((x, i) => x + i.amount, 0), tu = sumOf(paidAll);
   return `<div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" onclick="CL.year--;drawClaims()">◀</button><b>${yr}년 예산·지급</b><button class="btn ghost sm" onclick="CL.year++;drawClaims()">▶</button></div>
@@ -174,7 +174,7 @@ function newClaim(id) {
       <div id="cl-pics" class="row" style="flex-wrap:wrap;gap:8px"></div>
       <input id="cl-files" type="file" accept="image/*" multiple hidden>
       <input id="cl-cam" type="file" accept="image/*" capture="environment" hidden>
-      <div class="row" style="gap:8px"><button class="btn ghost" id="cl-shot" style="flex:1">📷 사진 찍기</button><button class="btn ghost" id="cl-add" style="flex:1">🖼 앨범에서 고르기</button></div>
+      <div class="stack" style="gap:8px"><button class="btn ghost" id="cl-shot" style="width:100%">📷 사진 찍기</button><button class="btn ghost" id="cl-add" style="width:100%">🖼 앨범에서 고르기</button></div>
       <div class="sub">글자가 잘 보이게 찍어 주세요. 올릴 때 자동으로 작게 줄여요.</div></div>
     <button class="btn" style="width:100%" id="cl-save">${c ? '수정 저장' : '청구하기'}</button>`);
   drawPics(c);
