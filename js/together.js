@@ -31,6 +31,7 @@ async function viewTogether() {
     <div class="shortcuts">
       <button class="btn ghost" onclick="openTalentStats()"><span>🏆 달란트 현황</span><span class="sub">반별 순위·아이별</span></button>
       <button class="btn ghost" onclick="openPrayers()"><span>🙏 반별 기도제목</span><span class="sub">모아보기·카톡 복사</span></button>
+      ${claimsShortcut()}
     </div>
     <div class="card"><h3>🗓️ ${+t.slice(5, 7)}월 섬김표</h3>
       ${suns.map(d => { const s = plan(d); const mineRow = dutyMine(s); return `<div class="list-item${mineRow ? ' mine-row' : ''}" ${canPlan ? `onclick="openSermon('${d}', viewTogether)" style="cursor:pointer"` : ''}><div class="grow"><span class="name">${fmtDate(d)}</span>${d < t ? ' <span class="sub">지남</span>' : ''}

@@ -25,7 +25,7 @@ async function viewAdmin() {
     <div class="card"><h3>교사 역할·반 배정</h3>
       ${S.teachers.filter(t => t.approved).map(t => {
         const cls = S.tclasses.filter(y => y.teacher_id === t.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
-        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span>${cls || t.duties.length ? `<div class="sub">${[cls ? esc(cls) : '', t.duties.length ? esc(t.duties.join(', ')) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub">›</span></div>`;
+        return `<div class="list-item" onclick="openTeacher('${t.id}')"><div class="grow"><span class="name">${esc(t.name)}</span>${titleTag(t)}<span class="tag">${ROLE_LABEL[t.role]}</span>${t.is_treasurer ? '<span class="tag gold">회계</span>' : ''}${cls || t.duties.length ? `<div class="sub">${[cls ? esc(cls) : '', t.duties.length ? esc(t.duties.join(', ')) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub">›</span></div>`;
       }).join('')}</div>
     <div class="card"><h3>이번 달 반별 출석률</h3>
       ${stats.map(s => `<div style="margin:8px 0"><div class="row between"><span>${esc(s.c.name)}</span><span class="sub">${s.rate == null ? '기록 없음' : `${s.rate}% (${s.ok}/${s.total})`}</span></div><div class="bar"><i style="width:${s.rate || 0}%"></i></div></div>`).join('')}</div>
@@ -96,6 +96,7 @@ function openTeacher(id, approving = false) {
       <div class="row between"><span class="sub" id="tt-email">가입 이메일: 확인하려면 누르세요</span><button class="btn ghost sm" id="tt-email-btn">이메일 확인</button></div></div>
     <div class="card stack"><h3>역할</h3>
       <select id="tt-role">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${t.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="row" style="padding:8px 0 0"><input type="checkbox" id="tt-treasurer" ${t.is_treasurer ? 'checked' : ''} style="width:20px;height:20px">회계 담당 <span class="sub">(지출 청구를 처리해요)</span></label>
       <div class="sub">관리자: 모든 반 수정·교사 승인 / 교사: 배정된 반만 수정 / 설교자: 설교 입력, 나머지는 보기만 (주일 예배 정보는 모든 선생님이 수정해요)</div></div>
     <div class="card"><h3>사역</h3>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="tt-duty" value="${d}" ${t.duties.includes(d) ? 'checked' : ''} style="width:20px;height:20px">${d} <span class="sub">${DUTY_DESC[d]}</span></label>`).join('')}</div>
     <div class="card"><h3>반 배정</h3>${S.classes.map(c => { const cur = tc.find(y => y.class_id === c.id); return `<div class="row" style="padding:4px 0"><span class="grow">${esc(c.name)}</span>
@@ -109,7 +110,7 @@ function openTeacher(id, approving = false) {
   };
   document.getElementById('tt-save').onclick = async () => {
     const duties = [...document.querySelectorAll('.tt-duty:checked')].map(x => x.value);
-    await q(sb.from('teachers').update({ name: val('tt-name') || t.name, title: val('tt-title').trim() || null, role: val('tt-role'), duties, ...(approving ? { approved: true } : {}) }).eq('id', id));
+    await q(sb.from('teachers').update({ name: val('tt-name') || t.name, title: val('tt-title').trim() || null, role: val('tt-role'), is_treasurer: document.getElementById('tt-treasurer').checked, duties, ...(approving ? { approved: true } : {}) }).eq('id', id));
     await q(sb.from('teacher_classes').delete().eq('teacher_id', id));
     const rows = [...document.querySelectorAll('.tt-cls')].filter(s => s.value).map(s => ({ teacher_id: id, class_id: +s.dataset.cid, position: s.value }));
     if (rows.length) await q(sb.from('teacher_classes').insert(rows));
