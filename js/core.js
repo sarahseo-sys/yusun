@@ -210,9 +210,18 @@ function topbar(title, right = '') {
 }
 
 // ---------- 마이페이지 ----------
+// 글자 크게 보기: 이 폰에서만 (localStorage). 화면 전체를 1.2배로 키워요
+const isBig = () => document.documentElement.classList.contains('big');
+function toggleBig() {
+  const on = !isBig();
+  document.documentElement.classList.toggle('big', on);
+  try { localStorage.setItem('kt-big', on ? '1' : '0'); } catch (e) {}
+  const b = document.getElementById('my-big'); if (b) { b.textContent = on ? '끄기' : '켜기'; const s = document.getElementById('my-big-state'); if (s) s.textContent = on ? '지금 켜져 있어요' : '이 폰에서만 바뀌어요'; }
+}
 function openMy() {
   const cls = S.tclasses.filter(y => y.teacher_id === S.me.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
   modal('마이페이지', `
+    <div class="card"><div class="row between"><div><h3 style="margin:0">🔍 글자 크게 보기</h3><div class="sub" id="my-big-state">${isBig() ? '지금 켜져 있어요' : '이 폰에서만 바뀌어요'}</div></div><button class="btn sm" id="my-big" onclick="toggleBig()">${isBig() ? '끄기' : '켜기'}</button></div></div>
     <div class="card stack"><h3>이름 (다른 선생님께 보이는 이름)</h3>
       <div class="row"><input id="my-name" value="${esc(S.me.name)}" maxlength="20" class="grow"><button class="btn sm" id="my-name-save">변경</button></div></div>
     <div class="card stack"><h3>내 생일 <span class="sub">(홈 화면에 선생님 생일로 보여요)</span></h3>
