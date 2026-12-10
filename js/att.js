@@ -147,7 +147,12 @@ async function tsLoad() {
   tsRender(from, to);
 }
 // 출석률 분모: 아이가 등록된 날 이후의 주일 + 그 아이가 출석한 주일 (등록 전 주일을 결석으로 세지 않음)
-const joinedYmd = k => k && k.created_at ? new Date(new Date(k.created_at).getTime() + 9 * 36e5).toISOString().slice(0, 10) : '0000-00-00';
+// 연말(2026-12-31)까지 등록한 아이는 출석을 센 첫 주일(12/6)부터 센다. 그 이후에 들어온 아이는 실제 등록일부터.
+const joinedYmd = k => {
+  if (!(k && k.created_at)) return '0000-00-00';
+  const d = new Date(new Date(k.created_at).getTime() + 9 * 36e5).toISOString().slice(0, 10);
+  return d > '2026-12-06' && d <= '2026-12-31' ? '2026-12-06' : d;
+};
 const kidDays = (k, days, attended) => days.filter(d => d >= joinedYmd(k) || attended.has(d));
 function tsRender(from, to) {
   const body = document.getElementById('ts-body'); if (!body) return;
