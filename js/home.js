@@ -111,7 +111,7 @@ function sundayCard(day, s, label, full, after) {
   const who = id => id ? (id === S.me.id ? `<b class="me-duty">${esc(teacherName(id))} T</b>` : esc(teacherName(id)) + ' T') : '<span class="sub">미정</span>';
   const valOf = (k) => isClassKey(k) ? classWho(s?.[k] || (k === 'offering_class' ? s?.special_class : null)) : who(s?.[k]);
   const roles = ROLES.map(([k, l]) => `<button class="role-cell" onclick="editRole('${day}','${k}','${fn}')"><span class="sub">${l}</span><span>${btn(valOf(k))}</span></button>`).join('');
-  const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}${s?.activity && s.guide_idea ? ' <span class="idea-badge">💡 아이디어</span>' : ''}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
+  const act = `<div class="act-row"><span class="sub">활동</span><button class="act-cell grow" onclick="editActivity('${day}','${fn}')">${s?.activity ? esc(s.activity) : '<span class="undecided">미정</span>'}${s?.activity && s.guide_idea ? ' <span class="idea-badge" role="img" aria-label="아이디어" title="아이디어(확정 아님)">💡</span>' : ''}</button><button class="tag-btn" onclick="editRole('${day}','activity_by','${fn}')">${s?.activity_by ? who(s.activity_by) : '<span class="undecided">담당 미정</span>'}</button></div>`;
   const sup = `<div class="act-row"><span class="sub">준비물</span><button class="act-cell grow" onclick="editSupplies('${day}','${fn}')">${s?.supplies ? esc(s.supplies) : '<span class="undecided">미정</span>'}</button></div>`;
   const gd = s?.guide_how ? `<button class="btn ghost sm guide-btn" onclick="openGuide('${day}','${fn}')">활동 방법 보기</button>` : '';
   return `<div class="card"><div class="row between">${after === viewHome ? `<h3 class="cal-link" onclick="goSundayCal('${day}')">📖 ${label} · ${fmtDate(day)} <span class="sub">›</span></h3>` : `<h3>📖 ${label} · ${fmtDate(day)}</h3>`}${can ? `<button class="btn ghost sm" onclick="openSermon('${day}', ${fn}, 'sermon')">${s && s.title ? '수정' : '입력'}</button>` : ''}</div>
@@ -129,7 +129,7 @@ function weekNo(day) { const y = PG_YEARS.find(([f, l]) => day >= f && day <= l)
 function pagerStart(anchor) { const d = S.pagerDay; return d && d >= anchor && d <= PAGER_LAST ? d : anchor; }
 function pagerInner(day, row) {
   const a = S.pager.anchor, [i, n] = weekNo(day);
-  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 이번 주일로 (${fmtDate(a)}) · ${i}번째 / 총 ${n}주</button>`;
+  const mid = day === a ? `<span class="sub">밀어서 다음 주일 보기 · ${i}번째 / 총 ${n}주</span>` : `<button class="btn ghost sm" onclick="pageSunday(0)">↩ 이번 주일 · ${i}/${n}주</button>`;
   return sundayCard(day, row, day === a ? '이번 주일' : '주일', true, viewHome)
     + `<div class="pager-nav"><button class="btn ghost sm" aria-label="이전 주일" onclick="pageSunday(-1)" ${day <= a ? 'disabled' : ''}>‹</button>${mid}<button class="btn ghost sm" aria-label="다음 주일 보기" onclick="pageSunday(1)" ${day >= PAGER_LAST ? 'disabled' : ''}>›</button></div>`;
 }
