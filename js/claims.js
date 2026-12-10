@@ -173,12 +173,14 @@ function newClaim(id) {
     <div class="card stack"><h3>영수증 사진 <span class="sub">(최대 ${MAX_RECEIPTS}장)</span></h3>
       <div id="cl-pics" class="row" style="flex-wrap:wrap;gap:8px"></div>
       <input id="cl-files" type="file" accept="image/*" multiple hidden>
-      <button class="btn ghost" id="cl-add" style="width:100%">📷 사진 찍기·고르기</button>
+      <input id="cl-cam" type="file" accept="image/*" capture="environment" hidden>
+      <div class="row" style="gap:8px"><button class="btn ghost" id="cl-shot" style="flex:1">📷 사진 찍기</button><button class="btn ghost" id="cl-add" style="flex:1">🖼 앨범에서 고르기</button></div>
       <div class="sub">글자가 잘 보이게 찍어 주세요. 올릴 때 자동으로 작게 줄여요.</div></div>
     <button class="btn" style="width:100%" id="cl-save">${c ? '수정 저장' : '청구하기'}</button>`);
   drawPics(c);
   document.getElementById('cl-add').onclick = () => document.getElementById('cl-files').click();
-  document.getElementById('cl-files').onchange = e => {
+  document.getElementById('cl-shot').onclick = () => document.getElementById('cl-cam').click();
+  document.getElementById('cl-cam').onchange = document.getElementById('cl-files').onchange = e => {
     const room = MAX_RECEIPTS - CL.keep.length - CL.pics.length;
     const imgs = [...e.target.files].filter(f => /^image\/(jpeg|png|webp|gif|bmp)/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
     const files = imgs.slice(0, Math.max(0, room));
