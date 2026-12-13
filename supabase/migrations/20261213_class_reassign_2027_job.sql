@@ -1,0 +1,5 @@
+-- 2027-01-01 00:05(KST)에 반 배정을 바꾸는 일회성 예약 작업 (적용 완료, 실행 후 스스로 삭제됨)
+-- 김현애 선생님이 12/31까지 가입하지 않으면 4세반은 비어서 바뀜
+-- 함수 apply_2027_classes(): teacher_classes 전체 삭제 후 정임진(사랑반)·김현애(4세반)·서유선(5세반 담임)·김미야(5세반 보조)·오선영(6세반)·김미량(7세반) 입력
+-- select cron.schedule('class-reassign-2027', '5 15 31 12 *', $job$ select public.apply_2027_classes(); select cron.unschedule('class-reassign-2027'); $job$);
+-- 함께 적용: trg_log_* 4개 함수 execute 권한 회수 (revoke ... from public, anon, authenticated)

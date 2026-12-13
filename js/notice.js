@@ -11,7 +11,7 @@ async function checkNoticePopup() {
     ]);
     const read = new Set((r.data || []).map(x => x.notice_id));
     const next = (n.data || []).find(x => !read.has(x.id) && x.created_by !== S.me.id);
-    if (next) showNoticePopup(next);
+    if (next) showNoticePopup(next); else checkBirthdayPopup();
   } finally { noticeChecking = false; }
 }
 function showNoticePopup(x) {
@@ -24,6 +24,32 @@ function showNoticePopup(x) {
   bg.querySelector('#np-ok').onclick = async () => {
     await sb.from('notice_reads').insert({ notice_id: x.id, teacher_id: S.me.id });
     bg.remove(); checkNoticePopup();
+  };
+}
+// ---------- 생일 입력 안내 팝업 ----------
+// 생일을 아직 안 적은 선생님께 접속할 때 한 번 띄워요. '나중에'를 누르면 7일 동안 안 떠요.
+const BD_SNOOZE_MS = 7 * 24 * 3600 * 1000;
+function checkBirthdayPopup() {
+  if (!S.me || !S.me.approved || S.me.birth_month || document.getElementById('bd-pop') || document.getElementById('notice-pop')) return;
+  try { const t = +localStorage.getItem('kt-bd-snooze-' + S.me.id); if (t && Date.now() - t < BD_SNOOZE_MS) return; } catch (e) {}
+  const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'bd-pop';
+  const opt = (n, u) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}${u}</option>`).join('');
+  bg.innerHTML = `<div class="confirm" style="max-width:380px"><div class="sub">🎂 생일을 알려 주세요</div>
+    <h3 style="color:var(--ink);font-size:18px;margin:6px 0 8px">${esc(S.me.name)} 선생님 생일이 비어 있어요</h3>
+    <div style="font-size:15px;margin-bottom:12px">선생님들 생일을 함께 챙기려고 해요. 월·일만 고르면 돼요. 나중에 마이페이지에서 바꾸거나 지울 수 있어요.</div>
+    <div class="row" style="margin-bottom:12px"><select id="bdp-m" class="grow" aria-label="월"><option value="">월</option>${opt(12, '월')}</select><select id="bdp-d" class="grow" aria-label="일"><option value="">일</option>${opt(31, '일')}</select></div>
+    <button class="btn" style="width:100%" id="bdp-save">저장</button>
+    <button class="btn ghost" style="width:100%;margin-top:8px" id="bdp-later">나중에</button></div>`;
+  document.body.appendChild(bg);
+  bg.querySelector('#bdp-later').onclick = () => { try { localStorage.setItem('kt-bd-snooze-' + S.me.id, String(Date.now())); } catch (e) {} bg.remove(); };
+  bg.querySelector('#bdp-save').onclick = async () => {
+    const m = +bg.querySelector('#bdp-m').value, d = +bg.querySelector('#bdp-d').value;
+    if (!m || !d) return toast('월과 일을 모두 골라 주세요');
+    if (d > new Date(2024, m, 0).getDate()) return toast('날짜가 올바르지 않아요');
+    const { error } = await sb.rpc('update_my_birthday', { m, d });
+    if (error) return toast(errKo(error), 4000);
+    S.me.birth_month = m; S.me.birth_day = d; const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d });
+    bg.remove(); toast(`생일을 ${m}월 ${d}일로 저장했어요`); render();
   };
 }
 async function loadNoticeAdmin() {

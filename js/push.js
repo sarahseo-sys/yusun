@@ -38,6 +38,7 @@ async function renderPushCard() {
   const when = `${pref.dows.map(d => DOW[d]).join('·')}요일 ${pref.time}`;
   let body, swHead = '';
   if (!pushSupported()) {
+    swHead = `<button type="button" id="push-sw" class="sw" role="switch" aria-checked="false" aria-disabled="true" aria-label="알림 받기 (앱을 설치해야 켤 수 있어요)" style="opacity:.55"><i></i></button>`;
     body = ios && !standalone
       ? '<div class="sub">아이폰은 사파리 공유 버튼 → "홈 화면에 추가"로 앱을 설치한 뒤, 설치한 앱에서 열어야 알림을 받을 수 있어요.</div>'
       : '<div class="sub">이 브라우저에서는 알림을 지원하지 않아요. 크롬(안드로이드)이나 설치한 앱에서 열어 주세요.</div>';
@@ -68,7 +69,8 @@ async function renderPushCard() {
   const slot = document.getElementById('push-slot'), h = document.querySelector('#view header.top');
   if (slot) slot.innerHTML = html; else if (h) h.insertAdjacentHTML('afterend', html); else return;
   const sw = document.getElementById('push-sw'), test = document.getElementById('push-test');
-  if (sw && Notification.permission === 'denied') sw.onclick = showNotifGuide;
+  if (sw && !pushSupported()) sw.onclick = () => toast(ios && !standalone ? '앱을 설치해야 알림을 받을 수 있어요. 공유 버튼 → 홈 화면에 추가 후, 설치한 앱으로 열어 주세요' : '앱을 설치해야 알림을 받을 수 있어요. 설치한 앱이나 크롬으로 열어 주세요', 4500);
+  else if (sw && Notification.permission === 'denied') sw.onclick = showNotifGuide;
   else if (sw) sw.onclick = () => { sw.disabled = true; sw.classList.toggle('on'); (sw.getAttribute('aria-checked') === 'true' ? pushOff : pushOn)(); };
   if (test) test.onclick = pushTest;
   const dg = document.getElementById('push-diag'); if (dg) dg.onclick = showPushDiag;

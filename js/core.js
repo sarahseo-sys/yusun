@@ -142,9 +142,8 @@ function renderAuth(mode = 'login') {
       <label class="row sub" style="padding:0"><input type="checkbox" id="a-show" style="width:20px;height:20px">비밀번호 보기</label>
       ${mode === 'signup' ? `<input id="a-code" placeholder="가입 코드 (모르면 비워두세요)" autocomplete="off" autocapitalize="off" maxlength="20">
       <div id="a-extra" class="stack" style="display:none">
-        <div class="sub">코드가 맞으면 바로 시작해요. 맡은 반과 사역을 골라주세요.</div>
+        <div class="sub">코드가 맞으면 바로 시작해요. 맡은 반을 골라주세요.</div>
         <div><b>담당 반</b>${SIGNUP_CLASSES.map(([id, nm]) => `<div class="row" style="padding:4px 0"><label class="row grow"><input type="checkbox" class="a-cls" value="${id}" style="width:20px;height:20px">${nm}</label><select class="a-pos" data-id="${id}" style="width:90px" disabled><option>담임</option><option>보조</option></select></div>`).join('')}</div>
-        <div><b>사역</b>${DUTIES.map(d => `<label class="row" style="padding:4px 0"><input type="checkbox" class="a-duty" value="${d}" style="width:20px;height:20px"><span>${d} <span class="sub">${DUTY_DESC[d] || ''}</span></span></label>`).join('')}</div>
       </div>
       <div class="sub" id="a-nocode">코드 없이 가입하면 관리자가 승인한 뒤 쓸 수 있어요.</div>` : ''}
       <button class="btn" style="width:100%" id="a-go">${mode === 'signup' ? '가입하기' : '로그인'}</button>
@@ -171,9 +170,8 @@ function renderAuth(mode = 'login') {
       if (!name) return toast('이름을 적어주세요');
       const code = document.getElementById('a-code').value.trim();
       const classes = code ? [...document.querySelectorAll('.a-cls:checked')].map(cb => ({ id: +cb.value, position: document.querySelector(`.a-pos[data-id="${cb.value}"]`).value })) : [];
-      const duties = code ? [...document.querySelectorAll('.a-duty:checked')].map(cb => cb.value) : [];
       if (!email || password.length < 6) return toast(!email ? '이메일을 적어주세요' : '비밀번호는 6자 이상으로 적어주세요');
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name, code, classes, duties }, emailRedirectTo: location.origin } });
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name, code, classes, duties: [] }, emailRedirectTo: location.origin } });
       if (error) return toast(/already|registered/i.test(error.message) ? '이미 가입된 이메일이에요. 로그인해 주세요' : /password/i.test(error.message) ? '비밀번호를 더 길게 만들어 주세요' : errKo(error), 4000);
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return toast('이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 써 주세요', 5000);
       if (!data.session) { $app.innerHTML = `<div class="auth"><div class="card"><h3>메일을 확인해 주세요</h3><p class="sub">${esc(email)}로 보낸 확인 링크를 누른 뒤 로그인하면 돼요. 그다음 가입 코드가 맞으면 바로 쓸 수 있고, 아니면 관리자가 승인해야 해요.</p><button class="btn" onclick="renderAuth()">로그인 화면으로</button></div></div>`; }
