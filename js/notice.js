@@ -30,8 +30,9 @@ function showNoticePopup(x) {
 // 생일을 아직 안 적은 선생님께 접속할 때 한 번 띄워요. '나중에'를 누르면 7일 동안 안 떠요.
 const BD_SNOOZE_MS = 7 * 24 * 3600 * 1000;
 function checkBirthdayPopup() {
-  if (!S.me || !S.me.approved || S.me.birth_month || document.getElementById('bd-pop') || document.getElementById('notice-pop')) return;
-  try { const t = +localStorage.getItem('kt-bd-snooze-' + S.me.id); if (t && Date.now() - t < BD_SNOOZE_MS) return; } catch (e) {}
+  if (!S.me || !S.me.approved || document.getElementById('bd-pop') || document.getElementById('notice-pop')) return;
+  if (S.me.birth_month) return checkPushPopup();
+  try { const t = +localStorage.getItem('kt-bd-snooze-' + S.me.id); if (t && Date.now() - t < BD_SNOOZE_MS) return checkPushPopup(); } catch (e) {}
   const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'bd-pop';
   const opt = (n, u) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}${u}</option>`).join('');
   bg.innerHTML = `<div class="confirm" style="max-width:380px"><div class="sub">🎂 생일을 알려 주세요</div>
@@ -51,6 +52,36 @@ function checkBirthdayPopup() {
     S.me.birth_month = m; S.me.birth_day = d; const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d });
     bg.remove(); toast(`생일을 ${m}월 ${d}일로 저장했어요`); render();
   };
+}
+// ---------- 알림 켜기 안내 팝업 ----------
+// 어느 기기에서도 알림을 켜지 않은 선생님께 접속할 때 띄워요. '나중에'를 누르면 7일 동안 안 떠요.
+// 공지·생일 팝업이 먼저이고, 한 번 접속에 한 번만 떠요.
+let pushAsked = null;
+async function checkPushPopup() {
+  const busy = () => document.querySelector('#notice-pop, #bd-pop, #push-pop');
+  if (!S.me || !S.me.approved || pushAsked === S.me.id || busy()) return;
+  const id = S.me.id, key = 'kt-push-snooze-' + id;
+  try { const t = +localStorage.getItem(key); if (t && Date.now() - t < BD_SNOOZE_MS) return; } catch (e) {}
+  const { data, error } = await sb.from('push_subs').select('endpoint').eq('user_id', id).limit(1);
+  if (error || data.length || !S.me || S.me.id !== id || pushAsked === id || busy()) return;
+  pushAsked = id;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const can = pushSupported();
+  const denied = can && Notification.permission === 'denied';
+  const text = !can
+    ? (ios ? '아이폰은 사파리 공유 버튼 → "홈 화면에 추가"로 앱을 설치한 뒤, 설치한 앱에서 알림을 켤 수 있어요.' : '이 브라우저에서는 알림을 켤 수 없어요. 크롬이나 설치한 앱에서 열어 주세요.')
+    : denied ? '이 기기에서 알림이 차단돼 있어요. 허용하는 방법을 알려드릴게요.'
+    : '그 주에 맡은 일(기도·특송·헌금·활동)이 있으면 정한 요일·시간에 알려드려요.';
+  const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'push-pop';
+  bg.innerHTML = `<div class="confirm" style="max-width:380px"><div class="sub">🔔 알림 받기</div>
+    <h3 style="color:var(--ink);font-size:18px;margin:6px 0 8px">아직 알림이 꺼져 있어요</h3>
+    <div style="font-size:15px;margin-bottom:12px">${text}</div>
+    ${can ? `<button class="btn" style="width:100%" id="pp-on">${denied ? '허용 방법 보기' : '알림 켜기'}</button>` : ''}
+    <button class="btn ghost" style="width:100%;margin-top:8px" id="pp-later">나중에</button></div>`;
+  document.body.appendChild(bg);
+  bg.querySelector('#pp-later').onclick = () => { try { localStorage.setItem(key, String(Date.now())); } catch (e) {} bg.remove(); };
+  const on = bg.querySelector('#pp-on');
+  if (on) on.onclick = () => { bg.remove(); denied ? showNotifGuide() : pushOn(); };
 }
 async function loadNoticeAdmin() {
   const box = document.getElementById('notice-admin'); if (!box) return;
