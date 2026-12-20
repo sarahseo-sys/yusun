@@ -11,18 +11,70 @@ async function fetchAbsentSet() {
   const { data } = await sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday());
   return new Set(absentKids(data || []).kids.map(c => c.id));
 }
+// ---------- 다가오는 일정 (한 달) ----------
+// 홈 '다가오는 일정 (한 달)'에 보여 줄 기본 일정이에요. 오늘부터 30일 안에 드는 것만 날짜순으로 보여요.
+// 날짜·시간·장소를 고치거나 새 일정을 더하려면 이 배열만 고치면 돼요.
+// (일정 탭에서 서버에 추가한 일정도 함께 보이고, 같은 날 같은 일정은 한 번만 나와요)
+const UPCOMING_DAYS = 30;
+const UPCOMING_EVENTS = [
+  { day: '2026-12-26', title: '달란트시장 준비', memo: '오후 3시' },
+  { day: '2026-12-27', title: '졸업 및 수료, 달란트', memo: '' },
+  { day: '2027-01-09', title: '전국 어린이 대회', memo: '오후 12시 · 천안 고려신학대학원 (충절로 535-31)' },
+  { day: '2027-01-10', title: '가족초청주일', memo: '피자, 치킨, 주먹밥 등' },
+];
+// 같은 일정인지 비교할 때 쓰는 제목: 띄어쓰기·문장부호를 빼고 소문자로
+const evNorm = s => String(s || '').replace(/[\s,·\/~()\-\[\]'"ㆍ]/g, '').toLowerCase();
+const evBigrams = s => { const a = []; for (let i = 0; i < s.length - 1; i++) a.push(s.slice(i, i + 2)); return a; };
+function sameEvent(a, b) {
+  if ((a.day || '') !== (b.day || '')) return false;
+  const x = evNorm(a.title), y = evNorm(b.title);
+  if (!x || !y) return false;
+  if (x === y || x.includes(y) || y.includes(x)) return true;
+  const A = evBigrams(x), B = evBigrams(y); if (!A.length || !B.length) return false;
+  const pool = [...B]; let hit = 0;
+  A.forEach(g => { const i = pool.indexOf(g); if (i >= 0) { hit++; pool.splice(i, 1); } });
+  return 2 * hit / (A.length + B.length) >= 0.6;
+}
+// 일정 탭의 서버 일정 + 기본 일정을 합쳐 오늘부터 30일 안의 것만 날짜순으로 (같은 날 같은 일정은 서버 쪽 하나만)
+function upcomingList(evRows, today = ymd(new Date())) {
+  const last = addDays(today, UPCOMING_DAYS);
+  const inRange = e => e && e.day && e.title && (e.end_day || e.day) >= today && e.day <= last;
+  const out = (evRows || []).filter(inRange).map(e => ({ day: e.day, end_day: e.end_day && e.end_day !== e.day ? e.end_day : null, title: e.title, memo: e.memo || '' }));
+  UPCOMING_EVENTS.forEach(e => {
+    if (!inRange(e)) return;
+    const hit = out.find(x => sameEvent(x, e));
+    if (hit) { if (!hit.memo && e.memo) hit.memo = e.memo; return; }
+    out.push({ day: e.day, end_day: null, title: e.title, memo: e.memo || '' });
+  });
+  return out.sort((a, b) => a.day.localeCompare(b.day) || a.title.localeCompare(b.title, 'ko'));
+}
+function homeUpcomingCard(evRows, today = ymd(new Date())) {
+  const list = upcomingList(evRows, today);
+  const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+  const wk = d => '일월화수목금토'[parse(d).getDay()];
+  return `<div class="card" id="upcoming-card"><div class="row between"><h3>🗓️ 다가오는 일정 <span class="sub">(한 달)</span></h3>${list.length ? `<span class="sub">${list.length}개</span>` : ''}</div>
+    ${list.length ? list.map(e => {
+      const n = Math.round((parse(e.day) - parse(today)) / 864e5);
+      const isToday = e.day === today, ongoing = e.day < today;
+      const badge = isToday ? '<span class="ev-dday today">오늘</span>' : ongoing ? '<span class="ev-dday soon">진행 중</span>' : `<span class="ev-dday${n <= 7 ? ' soon' : ''}">D-${n}</span>`;
+      return `<div class="list-item ev-item"><div class="ev-date${isToday ? ' today' : parse(e.day).getDay() === 0 ? ' sun' : ''}"><span class="md">${md(e.day)}</span>${e.end_day ? `<span class="wk">~${md(e.end_day)}</span>` : ''}<span class="wk">${wk(e.day)}</span></div>
+        <div class="grow"><div class="ev-top"><span class="ev-title">${esc(e.title)}</span>${badge}</div>${e.memo ? `<div class="ev-memo">${esc(e.memo)}</div>` : ''}</div></div>`;
+    }).join('') : '<div class="empty">앞으로 한 달 동안 잡힌 일정이 없어요</div>'}</div>`;
+}
+
 // ---------- 홈 ----------
 async function viewHome() {
   const sun = nextSunday();
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
   const next = sun;                                // 월~일: 그 주의 주일(월~토는 다가오는 주일, 일요일은 오늘)이 '이번 주일'
-  const nowD = new Date(), cmStart = ymd(new Date(nowD.getFullYear(), nowD.getMonth(), 1)), cmEnd = ymd(new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0));
-  const [sermon, tasks, recentAtt, pgAll, chantEv] = await Promise.all([
+  const nowD = new Date(), today = ymd(nowD), cmStart = ymd(new Date(nowD.getFullYear(), nowD.getMonth(), 1)), cmEnd = ymd(new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0));
+  const [sermon, tasks, recentAtt, pgAll, chantEv, evUp] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
     sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday()),
     sb.from('sundays').select('*').gte('sunday', next).lte('sunday', PAGER_LAST), // 넘겨 볼 주일을 한 번에 받아 두면 넘길 때 기다림이 없고, 카드 높이도 미리 맞출 수 있어요
     sb.from('events').select('day,title').ilike('title', '%챈트%').gte('day', cmStart).lte('day', cmEnd), // 챈트발표 날짜를 관리자가 직접 넣은 경우
+    sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).lte('day', addDays(today, UPCOMING_DAYS)).order('day'), // 홈 '다가오는 일정 (한 달)'
   ]);
   const plan = d => (sermon.data || []).find(x => x.sunday === d);
   S.sunday = plan(sun);
@@ -56,6 +108,7 @@ async function viewHome() {
   view().innerHTML = topbar('홈') + `
     ${pendingBanner}${chantBanner}
     <div id="sun-pager" data-noswipe="${pagerStart(next) > next ? '1' : ''}">${(S.pager = { anchor: next, day: pagerStart(next), rows: Object.fromEntries([...(pgAll.data || []), ...(sermon.data || [])].map(x => [x.sunday, x])), full: !pgAll.error }, pagerInner(S.pager.day, plan(S.pager.day)))}</div>
+    ${homeUpcomingCard(evUp && !evUp.error ? evUp.data : [], today)}
     ${(() => {
       // 내 할 일: 나에게 맡겨졌거나 내 사역(또는 전체)에 걸린 준비 + 이번 주일 내 담당
       const mine = t => t.assignee === S.me.id || (!t.assignee && (!t.duty || myDuties.includes(t.duty)));
