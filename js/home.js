@@ -36,7 +36,9 @@ function sameEvent(a, b) {
   return 2 * hit / (A.length + B.length) >= 0.6;
 }
 // 일정 탭의 서버 일정 + 기본 일정을 합쳐 오늘부터 30일 안의 것만 날짜순으로 (같은 날 같은 일정은 서버 쪽 하나만)
-function upcomingList(evRows, today = ymd(new Date())) {
+// 매월 마지막 주일 '챈트발표'와 매월 첫 주일 '생일파티'는 그 달에 서버 일정이 없어도 자동으로 넣어요.
+// bday를 안 넘기면 앱 데이터(S)의 선생님·아이 명단을 쓰고, 단위 테스트에서는 { teachers, children }을 넘겨요.
+function upcomingList(evRows, today = ymd(new Date()), bday = null) {
   const last = addDays(today, UPCOMING_DAYS);
   const inRange = e => e && e.day && e.title && (e.end_day || e.day) >= today && e.day <= last;
   const out = (evRows || []).filter(inRange).map(e => ({ day: e.day, end_day: e.end_day && e.end_day !== e.day ? e.end_day : null, title: e.title, memo: e.memo || '' }));
@@ -46,6 +48,25 @@ function upcomingList(evRows, today = ymd(new Date())) {
     if (hit) { if (!hit.memo && e.memo) hit.memo = e.memo; return; }
     out.push({ day: e.day, end_day: null, title: e.title, memo: e.memo || '' });
   });
+  const bd = bday || (typeof S !== 'undefined' && S ? { teachers: S.teachers || [], children: S.children || [] } : { teachers: [], children: [] });
+  const addAuto = ev => { if (!out.some(x => sameEvent(x, ev))) out.push(ev); };
+  for (let y = +today.slice(0, 4), m = +today.slice(5, 7), ey = +last.slice(0, 4), em = +last.slice(5, 7); y < ey || (y === ey && m <= em);) {
+    // 매월 마지막 주일은 챈트발표 — 그 달에 챈트발표 일정을 직접 넣었으면 그 일정을 쓰고, 없으면 자동으로
+    if (!chantOverride(y, m, evRows)) {
+      const d = lastSundayOf(y, m);
+      if (d >= today && d <= last) addAuto({ day: d, end_day: null, title: '챈트발표', memo: '매월 마지막 주일' });
+    }
+    // 매월 첫 주일은 생일파티 — 그 달에 생일(월)이 있는 승인된 선생님·아이가 1명 이상일 때만
+    const fs = firstSunday(y, m);
+    if (fs >= today && fs <= last) {
+      const bt = (bd.teachers || []).filter(t => t.approved && t.birth_month === m), bk = (bd.children || []).filter(c => c.birth_month === m);
+      if (bt.length + bk.length > 0) {
+        const names = [...bt.map(t => `${t.name} T`), ...bk.map(c => c.name)].join(', ');
+        addAuto({ day: fs, end_day: null, title: `${m}월 생일파티 · ${bt.length + bk.length}명`, memo: names || '매월 첫 주일 예배 중' });
+      }
+    }
+    if (++m > 12) { m = 1; y++; }
+  }
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.title.localeCompare(b.title, 'ko'));
 }
 function homeUpcomingCard(evRows, today = ymd(new Date())) {
