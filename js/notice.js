@@ -14,11 +14,22 @@ async function checkNoticePopup() {
     if (next) showNoticePopup(next); else checkBirthdayPopup();
   } finally { noticeChecking = false; }
 }
+// 본문 중 `[이미지:경로]` 단독 줄을 안전한 이미지 태그로 변환해요.
+function renderNoticeBody(text) {
+  return String(text || '').split('\n').map(line => {
+    const m = line.trim().match(/^\[이미지:((?:\/?assets\/|https:\/\/)[^\]]+)\]$/);
+    if (m) {
+      const src = esc(m[1].trim());
+      return `<img src="${src}" alt="공지 이미지" loading="lazy" style="width:100%;height:auto;border-radius:12px;display:block;margin:8px 0;cursor:zoom-in" onclick="window.open(this.src,'_blank')">`;
+    }
+    return esc(line);
+  }).join('\n');
+}
 function showNoticePopup(x) {
   const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'notice-pop';
-  bg.innerHTML = `<div class="confirm" style="max-width:380px"><div class="sub">📢 공지 · ${esc(teacherName(x.created_by))} · ${fmtTime(x.created_at)}</div>
+  bg.innerHTML = `<div class="confirm" style="max-width:420px;width:92vw"><div class="sub">📢 공지 · ${esc(teacherName(x.created_by))} · ${fmtTime(x.created_at)}</div>
     <h3 style="color:var(--ink);font-size:18px;margin:6px 0 10px">${esc(x.title)}</h3>
-    <div style="white-space:pre-wrap;font-size:15px;max-height:50vh;overflow-y:auto">${esc(x.body || '')}</div>
+    <div style="white-space:pre-wrap;font-size:15px;max-height:68vh;overflow-y:auto">${renderNoticeBody(x.body || '')}</div>
     <button class="btn" style="width:100%;margin-top:16px" id="np-ok">확인</button></div>`;
   document.body.appendChild(bg);
   bg.querySelector('#np-ok').onclick = async () => {
@@ -101,7 +112,7 @@ function openNoticeStatus(id) {
   const readers = new Set(S.reads.filter(r => r.notice_id === id).map(r => r.teacher_id)); readers.add(x.created_by);
   const all = S.teachers.filter(t => t.approved);
   const yes = all.filter(t => readers.has(t.id)), no = all.filter(t => !readers.has(t.id));
-  modal(esc(x.title), `<div class="card"><div style="white-space:pre-wrap">${esc(x.body || '')}</div><div class="sub" style="margin-top:10px">${fmtTime(x.created_at)} 올림</div></div>
+  modal(esc(x.title), `<div class="card"><div style="white-space:pre-wrap">${renderNoticeBody(x.body || '')}</div><div class="sub" style="margin-top:10px">${fmtTime(x.created_at)} 올림</div></div>
     <div class="card"><h3>아직 확인 안 한 선생님 ${no.length}</h3>${no.length ? no.map(t => `<span class="tag warn" style="font-size:13px;padding:4px 10px;margin:2px">${esc(t.name)}</span>`).join('') : '<div class="empty">모두 확인했어요</div>'}</div>
     <div class="card"><h3>확인한 선생님 ${yes.length}</h3>${yes.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">${esc(t.name)}</span>`).join('')}</div>
     <div class="grid2"><button class="btn ghost" id="nd-edit">공지 수정</button><button class="btn warn" id="nd-del">공지 삭제</button></div>`, viewAdmin);
@@ -180,7 +191,7 @@ async function openNoticeView(id) {
   noticeCount[id] = cs.length;
   if (x.created_by !== S.me.id && !noticeReadSet.has(id)) { noticeReadSet.add(id); sb.from('notice_reads').insert({ notice_id: id, teacher_id: S.me.id }).then(() => {}); }
   const draw = list => list.length ? list.map(c => `<div class="list-item"><div class="grow"><div class="sub"><b>${esc(teacherName(c.author_id))} T</b> · ${fmtTime(c.created_at)}</div><div style="white-space:pre-wrap">${esc(c.body)}</div></div>${c.author_id === S.me.id || isAdmin() ? moreBtn('', `delNoticeComment('${c.id}')`) : ''}</div>`).join('') : '<div class="empty">아직 댓글이 없어요</div>';
-  modal(esc(x.title), `<div class="card"><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}</div><div style="white-space:pre-wrap;margin-top:8px">${esc(x.body || '')}</div>
+  modal(esc(x.title), `<div class="card"><div class="sub">${esc(teacherName(x.created_by))} T · ${fmtTime(x.created_at)}</div><div style="white-space:pre-wrap;margin-top:8px">${renderNoticeBody(x.body || '')}</div>
       ${mineOrAdmin ? `<button class="link-btn" id="nv-reads" style="margin-top:8px">확인 ${seen.length}/${everyone.length}명 ›</button>` : ''}
       ${canEditNotice(x) ? '<div class="grid2" style="margin-top:12px"><button class="btn ghost sm" id="nv-edit">수정</button><button class="btn warn sm" id="nv-del">삭제</button></div>' : ''}</div>
     <div class="card"><h3>댓글 <span id="nv-n">${cs.length}</span></h3><div id="nv-list">${draw(cs)}</div>
