@@ -236,7 +236,7 @@ async function saveClaim(old) {
 // ---------- 청구 한 건 ----------
 async function openClaim(id) {
   const c = [...(CL.all || []), ...CL.mine].find(x => x.id === id); if (!c) return;
-  const mine = c.claimer_id === S.me.id, handler = canHandle() && (!mine || isAdmin());
+  const mine = c.claimer_id === S.me.id, handler = canHandle();
   const yr = +c.used_on.slice(0, 4), items = itemsFor(yr);
   modal(esc(c.title), `
     <div class="card"><div class="row between"><b style="font-size:20px">${won(c.amount)}</b>${claimTag(c.status)}</div>
@@ -252,7 +252,6 @@ async function openClaim(id) {
         ${items.length && !CL.items.some(i => i.year === yr) ? `<div class="sub">${yr}년 항목이 없어서 가장 최근 해의 항목을 보여줘요</div>` : ''}
         <div class="grid2"><button class="btn" id="cl-pay">지급 완료</button><button class="btn warn" id="cl-rej">반려</button></div></div>` : ''}
     ${handler && c.status !== 'submitted' ? `<button class="btn ghost" style="width:100%;margin-bottom:8px" id="cl-undo">접수 상태로 되돌리기</button>` : ''}
-    ${canHandle() && mine && !isAdmin() && c.status === 'submitted' ? '<div class="sub" style="margin-bottom:8px">내가 올린 청구는 관리자 선생님이 처리해요</div>' : ''}
     ${mine && c.status === 'submitted' ? `<div class="grid2"><button class="btn ghost" id="cl-edit">수정</button><button class="btn warn" id="cl-del">삭제</button></div>` : ''}
     ${isAdmin() && !(mine && c.status === 'submitted') ? `<button class="btn warn" style="width:100%;margin-top:8px" id="cl-adel">청구 삭제 (관리자)</button>` : ''}`);
   if (c.receipts.length) showReceipts(c);
