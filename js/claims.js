@@ -167,7 +167,7 @@ function newClaim(id) {
   modal(c ? '청구 수정' : '새 청구', `
     <div class="card stack"><h3>쓴 돈</h3>
       <label class="sub">사용한 날 <input id="cl-date" type="date" value="${esc(c?.used_on || ymd(new Date()))}" min="2020-01-01" max="${ymd(new Date())}"></label>
-      <label class="sub">어디에 썼나요? <input id="cl-title" value="${esc(c?.title || '')}" maxlength="100" placeholder="예: 5세반 색종이·풀 (다이소)"></label>
+      <label class="sub">어디에 썼나요? <input id="cl-title" value="${esc(c?.title || '')}" maxlength="100" placeholder="예: 4·5세반 색종이·풀 (다이소)"></label>
       <label class="sub">금액 (원) <input id="cl-amount" inputmode="numeric" value="${c ? c.amount.toLocaleString('ko-KR') : ''}" placeholder="예: 12,500" oninput="if(/[^0-9,\s]/.test(this.value))toast('금액은 숫자만 넣어 주세요 (예: 12500)');const v=this.value.replace(/[^0-9]/g,'');this.value=v?(+v).toLocaleString('ko-KR'):''"></label>
       <label class="sub">메모 (선택) <input id="cl-memo" value="${esc(c?.memo || '')}" maxlength="300" placeholder="회계 선생님께 알릴 말"></label></div>
     <div class="card stack"><h3>영수증 사진 <span class="sub">(최대 ${MAX_RECEIPTS}장)</span></h3>

@@ -29,8 +29,9 @@ async function viewTogether() {
   S.tprays = prays;
   view().innerHTML = topbar('교사 공간') + `
     <div class="shortcuts">
-      <button class="btn ghost" onclick="openTalentStats()"><span>🏆 달란트 현황</span><span class="sub">반별 순위·아이별</span></button>
+      <button class="btn ghost" onclick="openAttStats()"><span>📅 출석 현황</span><span class="sub">반별·아이별 출석률</span></button>
       <button class="btn ghost" onclick="openPrayers()"><span>🙏 반별 기도제목</span><span class="sub">모아보기·카톡 복사</span></button>
+      <button class="btn ghost" onclick="openNotice()"><span>📢 공지 쓰기</span><span class="sub">팝업 공지·나눔 올리기</span></button>
       ${claimsShortcut()}
     </div>
     <div class="card"><h3>🗓️ ${+t.slice(5, 7)}월 섬김표</h3>
@@ -44,7 +45,7 @@ async function viewTogether() {
     <details class="card acc" data-sec="tl" ${S.openSec.has('tl') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('tl') : S.openSec.delete('tl')"><summary>👩‍🏫 선생님 <span class="sub">${approved.length}명</span></summary>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
       return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${titleTag(x)}${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
-        ${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).length ? `<div class="sub">${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${x.birth_month}/${x.birth_day}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></div>`;
+        ${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${esc(LunarK.birthdayShortNext(x, ymd(new Date())))}` : ''].filter(Boolean).length ? `<div class="sub">${[cls ? esc(cls) : '', x.duties.length ? esc(x.duties.join(', ')) : '', x.birth_month ? `🎂 ${esc(LunarK.birthdayShortNext(x, ymd(new Date())))}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></div>`;
     }).join('')}
       <div class="sub" style="margin-top:6px">역할·반·사역은 관리자가 정하고, 생일은 각자 마이페이지에서 넣어요.</div></details>
     <div id="push-slot"></div>`;
@@ -127,14 +128,15 @@ function taskCard() {
     ${done.length ? `<div class="sub" style="margin:12px 0 0;font-weight:600">✔ 완료 (1주일 뒤 자동 삭제)</div>${done.map(x => taskRow(x, viewCal)).join('')}` : ''}</div>`;
 }
 function dayItems(d) {
-  const [, m, dd] = d.split('-').map(Number);
+  const [, m, dd] = d.split('-').map(Number), yr = +d.slice(0, 4);
   const out = [];
   const su = S.sundays.find(x => x.sunday === d);
   if (su && su.title) out.push({ kind: 'sm', label: su.title });
   S.events.filter(e => e.day <= d && (e.end_day || e.day) >= d).forEach(e => out.push({ kind: 'ev', e, label: e.title }));
-  if (!chantOverride(+d.slice(0, 4), m, S.events) && d === lastSundayOf(+d.slice(0, 4), m)) out.push({ kind: 'ch', label: '챈트발표' }); // 매월 마지막 주일
-  S.teachers.filter(t => t.approved && t.birth_month === m && t.birth_day === dd).forEach(t => out.push({ kind: 'tb', label: `${t.name} T 생일` }));
-  S.children.filter(c => c.birth_month === m && c.birth_day === dd).forEach(c => out.push({ kind: 'kb', label: `${c.name}(${className(c.class_id)}) 생일` }));
+  if (!chantOverride(yr, m, S.events) && d === lastSundayOf(yr, m)) out.push({ kind: 'ch', label: '챈트발표' }); // 매월 마지막 주일
+  const bdOn = p => { const s = LunarK.birthSolar(p, yr); return !!s && s.m === m && s.d === dd; };
+  S.teachers.filter(t => t.approved && bdOn(t)).forEach(t => out.push({ kind: 'tb', label: `${t.name} T 생일` }));
+  S.children.filter(bdOn).forEach(c => out.push({ kind: 'kb', label: `${c.name}(${className(c.class_id)}) 생일` }));
   return out;
 }
 // 달력 아래: 그달의 설교 아닌 일정(일정·생일)을 날짜를 고르지 않아도 날짜순으로 모두 보여줘요. 누르면 그날이 선택돼요
@@ -144,8 +146,9 @@ function monthListCard(y, m) {
   const items = [];
   S.events.forEach(e => { const end = e.end_day || e.day; if (end < mStart || e.day > mEnd) return; const go = e.day < mStart ? mStart : e.day;
     items.push({ go, k: 0, date: end !== e.day ? `${md(e.day)}~${md(end)}` : `${md(e.day)} (${wk(e.day)})`, icon: '📌', label: e.title, sub: e.memo }); });
-  // 생일은 아이마다 흩어 놓지 않고, 그달 '생일파티'(첫 주일 예배 중) 한 줄로 묶어요. 날짜를 안 적은 아이도 같이 들어가요
-  const bt = S.teachers.filter(t => t.approved && t.birth_month === m), bk = S.children.filter(c => c.birth_month === m);
+  // 생일은 아이마다 흩어 놓지 않고, 그달 '생일파티'(첫 주일 예배 중) 한 줄로 묶어요. 날짜를 안 적은 아이도 같이 들어가요 (음력은 그 해 양력 달로)
+  const bdIn = p => { const s = LunarK.birthSolar(p, y); return !!s && s.m === m; };
+  const bt = S.teachers.filter(t => t.approved && bdIn(t)), bk = S.children.filter(bdIn);
   if (bt.length || bk.length) { const fs = firstSunday(y, m);
     items.push({ go: fs, k: 1, date: `${md(fs)} (일)`, icon: '🎂', label: `${m}월 생일파티 · ${bt.length + bk.length}명`, sub: [...bt.map(t => `🎉 ${t.name} T`), ...bk.map(c => `${c.name}(${className(c.class_id)})`)].join(', ') }); }
   if (!chantOverride(y, m, S.events)) { const cd = lastSundayOf(y, m); items.push({ go: cd, k: 2, date: `${md(cd)} (일)`, icon: '🎤', label: '챈트발표', sub: '매월 마지막 주일' }); }

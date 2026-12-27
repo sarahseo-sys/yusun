@@ -49,19 +49,30 @@ function checkBirthdayPopup() {
   bg.innerHTML = `<div class="confirm" style="max-width:380px"><div class="sub">🎂 생일을 알려 주세요</div>
     <h3 style="color:var(--ink);font-size:18px;margin:6px 0 8px">${esc(S.me.name)} 선생님 생일이 비어 있어요</h3>
     <div style="font-size:15px;margin-bottom:12px">선생님들 생일을 함께 챙기려고 해요. 월·일만 고르면 돼요. 나중에 마이페이지에서 바꾸거나 지울 수 있어요.</div>
-    <div class="row" style="margin-bottom:12px"><select id="bdp-m" class="grow" aria-label="월"><option value="">월</option>${opt(12, '월')}</select><select id="bdp-d" class="grow" aria-label="일"><option value="">일</option>${opt(31, '일')}</select></div>
+    <div class="row" style="margin-bottom:8px"><select id="bdp-m" class="grow" aria-label="월"><option value="">월</option>${opt(12, '월')}</select><select id="bdp-d" class="grow" aria-label="일"><option value="">일</option>${opt(31, '일')}</select></div>
+    <label class="row" style="gap:6px;margin-bottom:6px"><input type="checkbox" id="bdp-lunar" style="width:20px;height:20px">음력 생일 <span class="sub">(양력으로 바꿔 보여줘요)</span></label>
+    <div class="sub" id="bdp-preview" style="color:var(--accent);font-weight:600;min-height:18px;margin-bottom:10px"></div>
     <button class="btn" style="width:100%" id="bdp-save">저장</button>
     <button class="btn ghost" style="width:100%;margin-top:8px" id="bdp-later">나중에</button></div>`;
   document.body.appendChild(bg);
+  const bdL = bg.querySelector('#bdp-lunar'), bdPrev = bg.querySelector('#bdp-preview');
+  const bdPreview = () => {
+    const m = +bg.querySelector('#bdp-m').value || 0, d = +bg.querySelector('#bdp-d').value || 0;
+    bdPrev.textContent = bdL.checked ? (LunarK.lunarPreview(m, d) || (m && !d ? '일까지 고르면 양력 날짜를 보여줘요' : '')) : '';
+  };
+  bg.querySelector('#bdp-m').onchange = bdPreview; bg.querySelector('#bdp-d').onchange = bdPreview; bdL.onchange = bdPreview;
   bg.querySelector('#bdp-later').onclick = () => { try { localStorage.setItem('kt-bd-snooze-' + S.me.id, String(Date.now())); } catch (e) {} bg.remove(); };
   bg.querySelector('#bdp-save').onclick = async () => {
-    const m = +bg.querySelector('#bdp-m').value, d = +bg.querySelector('#bdp-d').value;
+    const m = +bg.querySelector('#bdp-m').value, d = +bg.querySelector('#bdp-d').value, lunar = bdL.checked;
     if (!m || !d) return toast('월과 일을 모두 골라 주세요');
-    if (d > new Date(2024, m, 0).getDate()) return toast('날짜가 올바르지 않아요');
-    const { error } = await sb.rpc('update_my_birthday', { m, d });
+    if (lunar && d > 30) return toast('음력은 29일 또는 30일까지예요');
+    if (!lunar && d > new Date(2024, m, 0).getDate()) return toast('날짜가 올바르지 않아요');
+    const hasCol = 'birth_lunar' in S.me;
+    const { error } = await sb.rpc('update_my_birthday', hasCol ? { m, d, lunar } : { m, d });
     if (error) return toast(errKo(error), 4000);
-    S.me.birth_month = m; S.me.birth_day = d; const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d });
-    bg.remove(); toast(`생일을 ${m}월 ${d}일로 저장했어요`); render();
+    S.me.birth_month = m; S.me.birth_day = d; if (hasCol) S.me.birth_lunar = lunar;
+    const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d, ...(hasCol ? { birth_lunar: lunar } : {}) });
+    bg.remove(); toast(`생일을 ${lunar ? '음력 ' : ''}${m}월 ${d}일로 저장했어요`); render();
   };
 }
 // ---------- 알림 켜기 안내 팝업 ----------
@@ -138,7 +149,7 @@ function openNotice(id) {
 // ---------- 공지 게시판 (모든 선생님이 쓰고 댓글 달기) ----------
 // 홈에 공지 카드를 붙이고, 누르면 내용과 댓글을 봐요. 글쓴이(또는 관리자)만 고치고 지울 수 있어요.
 const canEditNotice = x => !!x && (x.created_by === S.me.id || isAdmin());
-const refreshHere = () => { const f = S.tab === 'admin' ? 'viewAdmin' : 'viewHome'; return window[f](); };
+const refreshHere = () => { const f = S.tab === 'admin' ? 'viewAdmin' : S.tab === 'together' ? 'viewTogether' : 'viewHome'; return window[f](); };
 let noticeRows = [], noticeReadSet = new Set(), noticeCount = {};
 async function fetchNoticeBoard() {
   const [n, r, c] = await Promise.all([

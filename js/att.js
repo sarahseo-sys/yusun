@@ -7,10 +7,6 @@ async function viewAtt() {
   const { data } = await sb.from('attendance').select('*').eq('sunday', date).in('child_id', kids.map(k => k.id).length ? kids.map(k => k.id) : ['00000000-0000-0000-0000-000000000000']);
   S.attendance = data || [];
   const absent2 = await fetchAbsentSet();
-  // 이 날짜(주일)에 받은 달란트: 아이별로 +만 합산 (차감은 제외)
-  const { data: dayLogs } = kids.length ? await sb.from('talent_logs').select('child_id,points').eq('sunday', date).in('child_id', kids.map(k => k.id)) : { data: [] };
-  const dayTotal = {}, daySpend = {};
-  (dayLogs || []).forEach(l => { const m = l.points > 0 ? dayTotal : daySpend; m[l.child_id] = (m[l.child_id] || 0) + l.points; });
   if (my !== S._attSeq) return;
   const editable = isAll ? false : canEditClass(cid);
   const by = id => S.attendance.find(a => a.child_id === id);
@@ -18,11 +14,10 @@ async function viewAtt() {
   const isPresent = k => by(k.id)?.status === 'present';
   const shown = kids.filter(k => flt === 'all' || (flt === 'present' ? isPresent(k) : !isPresent(k)));
   const kidRow = k => {
-    const a = by(k.id); const st = a?.status; const ed = canEditClass(k.class_id);
+    const a = by(k.id); const st = a?.status;
     const warn = safetyOf(k.id).length;
     return `<div class="list-item" style="flex-wrap:wrap">
-          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}<div class="sub">이번 주 달란트 <b>+${dayTotal[k.id] || 0}</b>${daySpend[k.id] ? ` <span style="color:var(--warn)">(사용 ${daySpend[k.id]})</span>` : ''} · 전체 ${S.totals[k.id] || 0}${k.birth_month ? '' : ' · <span class="nobday">생일 미입력</span>'}</div></div>
-          <button class="talent-btn" ${ed ? '' : 'disabled'} onclick="openTalent('${k.id}')">+달란트</button>
+          <div class="grow" onclick="openChild('${k.id}')"><span class="name kid-link">${esc(k.name)} ›</span>${GENDER_TAG(k.gender)}${warn ? ' <span class="tag warn">⚠ 안전</span>' : ''}${absent2.has(k.id) ? ' <span class="tag gold">2주 결석</span>' : ''}${k.birth_month ? '' : '<div class="sub"><span class="nobday">생일 미입력</span></div>'}</div>
           <button class="status ${st === 'present' ? 'present' : 'todo'}" onclick="tapStatus('${k.id}')">${st === 'present' ? '✓ 출석' : '출석 체크'}</button>
         </div>`;
   };
@@ -43,11 +38,11 @@ async function viewAtt() {
       <div class="row between" style="margin-bottom:4px"><h3 style="margin:0">${isAll ? '전체' : esc(className(cid))} · ${cnt}/${kids.length}명</h3>
         ${!isAll && kids.length ? `<button class="btn ghost sm" onclick="allPresent()">모두 출석</button>` : ''}</div>
       <div class="chips" style="margin:6px 0">${[['all', `전체 ${kids.length}`], ['present', `출석 ${cnt}`], ['absent', `결석 ${kids.length - cnt}`]].map(([v, l]) => `<button class="chip ${flt === v ? 'on' : ''}" data-flt="${v}" onclick="S.attFilter='${v}';viewAtt()">${l}</button>`).join('')}</div>
-      ${!editable && !isAll ? '<div class="sub">다른 반이에요. 출석 체크는 도와줄 수 있고, 달란트·정보 수정은 담당 반만 할 수 있어요.</div>' : ''}
+      ${!editable && !isAll ? '<div class="sub">다른 반이에요. 출석 체크는 도와줄 수 있고, 정보 수정은 담당 반만 할 수 있어요.</div>' : ''}
       ${listHtml}
-      <button class="link-btn" style="margin-top:6px" onclick="openTalentStats()">🏆 달란트·출석 현황 보기 ›</button>
+      <button class="link-btn" style="margin-top:6px" onclick="openAttStats()">📅 출석 현황 보기 ›</button>
     </div>
-    <div class="sub">'출석 체크'를 누르면 +5달란트, 다시 누르면 취소돼요. 체크하지 않은 아이는 결석으로 계산돼요.</div>`;
+    <div class="sub">'출석 체크'를 누르면 출석, 다시 누르면 취소돼요. 체크하지 않은 아이는 결석으로 계산돼요.</div>`;
   showKidSearch();
 }
 // 이름 검색: 모든 반에서 찾고, 누르면 아이 정보가 열림
@@ -56,101 +51,68 @@ function showKidSearch() {
   const qy = S.attQuery.trim();
   if (!qy) { box.innerHTML = ''; return; }
   const found = S.children.filter(c => c.name.includes(qy));
-  box.innerHTML = `<div class="card">${found.length ? found.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow"><span class="name kid-link">${esc(c.name)} ›</span>${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span></div><span class="tag gold">${S.totals[c.id] || 0}</span></div>`).join('') : '<div class="empty">찾는 아이가 없어요</div>'}</div>`;
+  box.innerHTML = `<div class="card">${found.length ? found.map(c => `<div class="list-item" onclick="openChild('${c.id}')"><div class="grow"><span class="name kid-link">${esc(c.name)} ›</span>${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span></div></div>`).join('') : '<div class="empty">찾는 아이가 없어요</div>'}</div>`;
 }
-// 출석 버튼: 누르면 출석(+5달란트), 다시 누르면 해제(달란트 빠짐). 출석이 아니면 결석.
+// 출석 버튼: 누르면 출석, 다시 누르면 해제. 출석이 아니면 결석.
 async function tapStatus(childId) {
   const on = S.attendance.find(a => a.child_id === childId)?.status === 'present';
   const name = childById(childId)?.name || '';
-  if (on && (S.totals[childId] || 0) < 5) return toast('이미 쓴 달란트가 있어서 출석을 해제할 수 없어요. 달란트 사용을 먼저 취소해 주세요', 4000);
-  if (on) await q(sb.from('attendance').delete().eq('child_id', childId).eq('sunday', S.attDate), `${name} 출석 해제 (5달란트 빠짐)`);
-  else await q(sb.from('attendance').upsert({ child_id: childId, sunday: S.attDate, status: 'present', updated_by: S.me.id, updated_at: new Date().toISOString() }), `${name} 출석 +5달란트`);
-  await refreshTotals(); viewAtt();
+  if (on) await q(sb.from('attendance').delete().eq('child_id', childId).eq('sunday', S.attDate), `${name} 출석 해제`);
+  else await q(sb.from('attendance').upsert({ child_id: childId, sunday: S.attDate, status: 'present', updated_by: S.me.id, updated_at: new Date().toISOString() }), `${name} 출석 체크`);
+  viewAtt();
 }
 async function allPresent() {
   const kids = S.children.filter(c => c.class_id === S.attClass && !S.attendance.some(a => a.child_id === c.id));
   if (!kids.length) return toast('이미 모두 체크했어요');
   if (!await askForm(`${className(S.attClass)} ${kids.length}명을 모두 출석으로 할까요?`, [], '모두 출석')) return;
   await q(sb.from('attendance').upsert(kids.map(k => ({ child_id: k.id, sunday: S.attDate, status: 'present', updated_by: S.me.id })), { onConflict: 'child_id,sunday' }), `${kids.length}명 출석 체크`);
-  await refreshTotals(); viewAtt();
+  viewAtt();
 }
 
-// ---------- 달란트 ----------
-async function openTalent(childId) {
-  const c = childById(childId); const editable = canEditChild(childId);
-  const { data: allLogs } = await sb.from('talent_logs').select('*').eq('child_id', childId).order('created_at', { ascending: false });
-  const logs = (allLogs || []).slice(0, 30);
-  modal(`${esc(c.name)} 달란트 · ${S.totals[childId] || 0}`, `
-    <button class="link-btn" style="margin:-4px 0 10px" onclick="openTalentStats()">🏆 전체 달란트·출석 현황 보기 ›</button>
-    <div class="card"><h3>항목별로 받은 달란트</h3>${breakdownChips(allLogs || []) || '<div class="empty">아직 받은 달란트가 없어요</div>'}</div>
-    ${editable ? `<div class="card"><h3>지급할 항목 고르기</h3>
-      <div class="grid2">${S.items.filter(i => i.active).map(i => `<label class="check-item"><input type="checkbox" class="tl-item" value="${i.id}" style="width:18px;height:18px">${esc(i.name)} <span class="sub">+${i.points}</span></label>`).join('')}</div>
-      <div class="row" style="margin-top:10px"><input id="tl-memo" placeholder="메모 (선택)" class="grow"></div>
-      <button class="btn" style="width:100%;margin-top:10px;background:var(--gold)" onclick="giveTalent('${childId}')">체크한 항목 지급</button>
-      <button class="link-btn" style="margin-top:6px;font-weight:500;font-size:13px" onclick="openItemManager('${childId}')">＋ 항목 만들기·관리 ›</button>
-    </div>
-    <details class="card acc" data-sec="sp" ${S.openSec.has('sp') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('sp') : S.openSec.delete('sp')"><summary>🎪 달란트 사용하기 <span class="sub">잔치 때</span></summary>
-      <div class="row"><input id="tl-spend" type="number" min="1" placeholder="사용한 달란트" class="grow"><button class="btn warn" onclick="spendTalent('${childId}')">차감</button></div>
-    </details>` : '<div class="sub" style="margin-bottom:8px">보기 전용이에요</div>'}
-    <div class="card"><h3>내역</h3>${(logs || []).length ? logs.map(l => `<div class="list-item"><div class="grow">${esc(l.label)}${l.memo ? ` <span class="sub">· ${esc(l.memo)}</span>` : ''}<div class="sub">${fmtDate(l.sunday)} · ${esc(teacherName(l.created_by))}${editable && l.source !== 'attendance' ? ` · <button class="cancel-link" onclick="cancelTalent('${l.id}','${childId}')">${l.source === 'spend' ? '사용 취소' : '지급 취소'}</button>` : ''}</div></div>
-      <b class="pts" style="color:${l.points < 0 ? 'var(--warn)' : 'var(--gold)'}">${l.points > 0 ? '+' : ''}${l.points}</b></div>`).join('') : '<div class="empty">아직 기록이 없어요</div>'}
-      <div class="sub" style="margin-top:6px">출석 5달란트는 출석 화면에서 출석을 해제하면 자동으로 빠져요.</div></div>`);
-}
-// 항목별 합계: 출석 15 · 헌금 3 · 사용 -4 처럼 보여줌
-function breakdown(logs) {
-  const m = new Map();
-  logs.forEach(l => { const k = l.source === 'spend' ? '사용' : l.label; m.set(k, (m.get(k) || 0) + l.points); });
-  return [...m.entries()].sort((a, b) => (a[0] === '사용') - (b[0] === '사용') || (a[0] === '출석' ? -1 : b[0] === '출석' ? 1 : b[1] - a[1]));
-}
-function breakdownChips(logs) {
-  return breakdown(logs).map(([k, v]) => `<span class="tag ${k === '사용' ? 'warn' : 'gold'}" style="font-size:13px;padding:4px 10px;margin:2px">${esc(k)} ${v > 0 ? '+' : ''}${v}</span>`).join('');
-}
-// 달란트·출석 현황: 기간을 고르고, 반을 누르면 아래에 그 반 아이별 출석·달란트가 보여요
-const TS_PRESETS = [['month', '이번 달'], ['m3', '최근 3개월'], ['year', '올해'], ['all', '전체'], ['custom', '직접']];
-function tsRange(p) {
+// ---------- 출석 현황 ----------
+// 출석 현황: 기간을 고르고, 반을 누르면 아래에 그 반 아이별 출석률이 보여요
+const AS_PRESETS = [['month', '이번 달'], ['m3', '최근 3개월'], ['year', '올해'], ['all', '전체'], ['custom', '직접']];
+function asRange(p) {
   const t = ymd(new Date()), y = t.slice(0, 4);
   if (p === 'month') return [t.slice(0, 7) + '-01', t];
   if (p === 'm3') { const d = new Date(), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - 3); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return [ymd(d), t]; }
   if (p === 'year') return [y + '-01-01', t];
   if (p === 'all') return ['2000-01-01', t];
-  return [S.tsFrom, S.tsTo];
+  return [S.asFrom, S.asTo];
 }
-async function openTalentStats() {
-  S.tsPreset = S.tsPreset || 'year';
-  if (!S.tsClass || !S.classes.some(c => c.id === S.tsClass)) S.tsClass = myClassIds()[0] || S.classes[0]?.id;
-  modal('🏆 달란트·출석 현황', `<div class="chips" id="ts-pre">${TS_PRESETS.map(([k, l]) => `<button class="chip" data-p="${k}" onclick="tsSetPreset('${k}')">${l}</button>`).join('')}</div>
-    <div id="ts-custom" class="row" style="display:none;margin-bottom:10px"><input id="ts-from" type="date" class="grow"><span class="sub">~</span><input id="ts-to" type="date" class="grow"><button class="btn sm" onclick="tsApplyCustom()">조회</button></div>
-    <div id="ts-body"><div class="empty">불러오는 중…</div></div>`);
-  tsLoad();
+async function openAttStats() {
+  S.asPreset = S.asPreset || 'year';
+  if (!S.asClass || !S.classes.some(c => c.id === S.asClass)) S.asClass = myClassIds()[0] || S.classes[0]?.id;
+  modal('📅 출석 현황', `<div class="chips" id="as-pre">${AS_PRESETS.map(([k, l]) => `<button class="chip" data-p="${k}" onclick="asSetPreset('${k}')">${l}</button>`).join('')}</div>
+    <div id="as-custom" class="row" style="display:none;margin-bottom:10px"><input id="as-from" type="date" class="grow"><span class="sub">~</span><input id="as-to" type="date" class="grow"><button class="btn sm" onclick="asApplyCustom()">조회</button></div>
+    <div id="as-body"><div class="empty">불러오는 중…</div></div>`);
+  asLoad();
 }
-function tsSetPreset(p) {
-  S.tsPreset = p;
-  if (p === 'custom') { const [f, t] = S.tsFrom ? [S.tsFrom, S.tsTo] : tsRange('m3'); document.getElementById('ts-from').value = f; document.getElementById('ts-to').value = t; }
-  tsLoad();
+function asSetPreset(p) {
+  S.asPreset = p;
+  if (p === 'custom') { const [f, t] = S.asFrom ? [S.asFrom, S.asTo] : asRange('m3'); document.getElementById('as-from').value = f; document.getElementById('as-to').value = t; }
+  asLoad();
 }
-function tsApplyCustom() {
-  const f = val('ts-from'), t = val('ts-to');
+function asApplyCustom() {
+  const f = val('as-from'), t = val('as-to');
   if (!f || !t) return toast('시작일과 끝나는 날을 모두 골라주세요');
   if (f > t) return toast('시작일이 끝나는 날보다 늦어요');
-  S.tsFrom = f; S.tsTo = t; tsLoad();
+  S.asFrom = f; S.asTo = t; asLoad();
 }
-async function tsLoad() {
-  document.querySelectorAll('#ts-pre .chip').forEach(b => b.classList.toggle('on', b.dataset.p === S.tsPreset));
-  const cu = document.getElementById('ts-custom'); if (cu) cu.style.display = S.tsPreset === 'custom' ? 'flex' : 'none';
-  if (S.tsPreset === 'custom' && !S.tsFrom) { const [f, t] = tsRange('m3'); S.tsFrom = f; S.tsTo = t; document.getElementById('ts-from').value = f; document.getElementById('ts-to').value = t; }
-  const [from, to] = tsRange(S.tsPreset);
-  const body = document.getElementById('ts-body'); if (!body) return;
+async function asLoad() {
+  document.querySelectorAll('#as-pre .chip').forEach(b => b.classList.toggle('on', b.dataset.p === S.asPreset));
+  const cu = document.getElementById('as-custom'); if (cu) cu.style.display = S.asPreset === 'custom' ? 'flex' : 'none';
+  if (S.asPreset === 'custom' && !S.asFrom) { const [f, t] = asRange('m3'); S.asFrom = f; S.asTo = t; document.getElementById('as-from').value = f; document.getElementById('as-to').value = t; }
+  const [from, to] = asRange(S.asPreset);
+  const body = document.getElementById('as-body'); if (!body) return;
   body.innerHTML = '<div class="empty">불러오는 중…</div>';
   // 1000줄을 넘어도 빠짐없이 가져온다 (한 번에 1000줄까지만 오기 때문)
   const pageAll = async mk => { const out = []; for (let i = 0; i < 20; i++) { const { data, error } = await mk().range(i * 1000, i * 1000 + 999); if (error) return { data: out, error }; out.push(...(data || [])); if ((data || []).length < 1000) break; } return { data: out }; };
-  const [tl, at] = await Promise.all([
-    pageAll(() => sb.from('talent_logs').select('child_id,label,points,source,sunday').gte('sunday', from).lte('sunday', to).order('sunday').order('child_id').order('created_at')),
-    pageAll(() => sb.from('attendance').select('child_id,sunday,status').gte('sunday', from).lte('sunday', to).order('sunday').order('child_id')),
-  ]);
-  if (tl.error || at.error) { body.innerHTML = '<div class="empty">불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요</div>'; return; }
-  S.tsLogs = tl.data || []; S.tsAtt = (at.data || []).filter(a => a.status === 'present');
-  S.tsDays = [...new Set((at.data || []).map(a => a.sunday))].sort();
-  tsRender(from, to);
+  const at = await pageAll(() => sb.from('attendance').select('child_id,sunday,status').gte('sunday', from).lte('sunday', to).order('sunday').order('child_id'));
+  if (at.error) { body.innerHTML = '<div class="empty">불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요</div>'; return; }
+  S.asAtt = (at.data || []).filter(a => a.status === 'present');
+  S.asDays = [...new Set((at.data || []).map(a => a.sunday))].sort();
+  asRender(from, to);
 }
 // 출석률 분모: 아이가 등록된 날 이후의 주일 + 그 아이가 출석한 주일 (등록 전 주일을 결석으로 세지 않음)
 // 연말(2026-12-31)까지 등록한 아이는 출석을 센 첫 주일(12/6)부터 센다. 그 이후에 들어온 아이는 실제 등록일부터.
@@ -160,61 +122,27 @@ const joinedYmd = k => {
   return d > '2026-12-06' && d <= '2026-12-31' ? '2026-12-06' : d;
 };
 const kidDays = (k, days, attended) => days.filter(d => d >= joinedYmd(k) || attended.has(d));
-function tsRender(from, to) {
-  const body = document.getElementById('ts-body'); if (!body) return;
-  const [f, t] = from ? [from, to] : tsRange(S.tsPreset);
-  const logs = S.tsLogs, days = S.tsDays, all = S.children;
-  const byKid = {}; logs.forEach(l => (byKid[l.child_id] = byKid[l.child_id] || []).push(l));
-  const pts = k => (byKid[k.id] || []).reduce((a, l) => a + l.points, 0);
-  const cnt = k => S.tsAtt.filter(a => a.child_id === k.id).length;
-  const sum = list => list.reduce((a, k) => a + pts(k), 0);
-  const avg = list => list.length ? (sum(list) / list.length).toFixed(1) : '-';
-  const attSet = k => new Set(S.tsAtt.filter(a => a.child_id === k.id).map(a => a.sunday));
+function asRender(from, to) {
+  const body = document.getElementById('as-body'); if (!body) return;
+  const [f, t] = from ? [from, to] : asRange(S.asPreset);
+  const days = S.asDays, all = S.children;
+  const cnt = k => S.asAtt.filter(a => a.child_id === k.id).length;
+  const attSet = k => new Set(S.asAtt.filter(a => a.child_id === k.id).map(a => a.sunday));
   const dayList = k => kidDays(k, days, attSet(k));
   const rate = list => { const den = list.reduce((a, k) => a + dayList(k).length, 0); return den ? Math.round(list.reduce((a, k) => a + cnt(k), 0) / den * 100) + '%' : '-'; };
-  const box = (label, v) => `<div style="text-align:center"><div class="sub">${label}</div><div class="big">${v}</div></div>`;
-  const cls = S.classes.find(c => c.id === S.tsClass);
-  const ks = all.filter(k => k.class_id === S.tsClass).sort((a, b) => pts(b) - pts(a) || a.name.localeCompare(b.name, 'ko'));
+  const cls = S.classes.find(c => c.id === S.asClass);
+  const ks = all.filter(k => k.class_id === S.asClass).sort((a, b) => cnt(b) - cnt(a) || a.name.localeCompare(b.name, 'ko'));
   body.innerHTML = `<div class="sub" style="margin-bottom:8px">${f === '2000-01-01' ? '처음' : fmtDate(f)} ~ ${fmtDate(t)} · 출석 기록된 주일 ${days.length}번</div>
-    <div class="card"><h3>전체 아이 ${all.length}명</h3><div class="grid2">${box('기간 달란트', sum(all))}${box('평균', avg(all))}</div>
-      <div class="sub" style="text-align:center;margin-top:6px">출석률 ${rate(all)}</div>
-      <div style="margin-top:8px">${breakdownChips(logs.filter(l => all.some(k => k.id === l.child_id)))}</div></div>
-    <div class="card"><h3>반별 <span class="sub">(반을 누르면 아래에 아이별로 보여요)</span></h3>${S.classes.map((c, ci) => { const cs = all.filter(k => k.class_id === c.id); return `<div class="list-item" style="cursor:pointer;${c.id === S.tsClass ? 'background:#eaf6f3;border-radius:10px' : ''}" onclick="S.tsClass=S.classes[${ci}].id;tsRender();document.getElementById('ts-class').scrollIntoView({behavior:'smooth',block:'start'})">
-      <span class="grow name">${c.id === S.tsClass ? '▸ ' : ''}${esc(c.name)} <span class="sub">${cs.length}명 · 출석률 ${rate(cs)}</span></span><span class="sub">총</span> <b>${sum(cs)}</b><span class="sub" style="margin-left:8px">평균</span> <b>${avg(cs)}</b></div>`; }).join('')}</div>
-    <div class="card" id="ts-class"><h3>${esc(cls?.name || '')} 아이별 출석·달란트</h3>
-      ${ks.length ? ks.map((k, i) => `<div class="list-item" onclick="openTalent('${k.id}')" style="cursor:pointer"><span class="sub" style="width:22px">${i + 1}</span><div class="grow">${esc(k.name)}${GENDER_TAG(k.gender)}
+    <div class="card"><h3>전체 아이 ${all.length}명</h3>
+      <div style="text-align:center"><div class="sub">전체 출석률</div><div class="big">${rate(all)}</div></div></div>
+    <div class="card"><h3>반별 <span class="sub">(반을 누르면 아래에 아이별로 보여요)</span></h3>${S.classes.map((c, ci) => { const cs = all.filter(k => k.class_id === c.id); return `<div class="list-item" style="cursor:pointer;${c.id === S.asClass ? 'background:#eaf6f3;border-radius:10px' : ''}" onclick="S.asClass=S.classes[${ci}].id;asRender();document.getElementById('as-class').scrollIntoView({behavior:'smooth',block:'start'})">
+      <span class="grow name">${c.id === S.asClass ? '▸ ' : ''}${esc(c.name)} <span class="sub">${cs.length}명 · 출석률 ${rate(cs)}</span></span><span class="sub">›</span></div>`; }).join('')}</div>
+    <div class="card" id="as-class"><h3>${esc(cls?.name || '')} 아이별 출석</h3>
+      ${ks.length ? ks.map(k => `<div class="list-item" onclick="openChild('${k.id}')" style="cursor:pointer"><div class="grow">${esc(k.name)}${GENDER_TAG(k.gender)}
         <div class="sub">출석 ${cnt(k)}/${dayList(k).length}회${dayList(k).length ? ` (${Math.round(cnt(k) / dayList(k).length * 100)}%)` : ''}</div>
-        ${dayList(k).length ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:4px 0">${dayList(k).map(d => { const on = S.tsAtt.some(a => a.child_id === k.id && a.sunday === d); return `<span title="${fmtDate(d)} ${on ? '출석' : '결석'}" style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--accent)' : '#e3e3e3'}"></span>`; }).join('')}</div>` : ''}
-        <div class="sub">${breakdown(byKid[k.id] || []).map(([n, v]) => `${esc(n)} ${v}`).join(' · ') || '달란트 기록 없음'}</div></div><span class="tag gold" style="font-size:13px">${pts(k)}</span></div>`).join('') : '<div class="empty">이 반에 아이가 없어요</div>'}</div>
-    <div class="sub">달란트는 고른 기간에 받은(쓴) 만큼이에요. 동그라미는 주일별 출석(초록)·결석(회색). 이름을 누르면 내역이 열려요.</div>`;
+        ${dayList(k).length ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:4px 0">${dayList(k).map(d => { const on = S.asAtt.some(a => a.child_id === k.id && a.sunday === d); return `<span title="${fmtDate(d)} ${on ? '출석' : '결석'}" style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--accent)' : '#e3e3e3'}"></span>`; }).join('')}</div>` : ''}</div><span class="sub">›</span></div>`).join('') : '<div class="empty">이 반에 아이가 없어요</div>'}</div>
+    <div class="sub">동그라미는 주일별 출석(초록)·결석(회색). 이름을 누르면 아이 정보가 열려요.</div>`;
 }
-async function giveTalent(childId) {
-  const ids = [...document.querySelectorAll('.tl-item:checked')].map(x => +x.value);
-  if (!ids.length) return toast('지급할 항목을 먼저 체크해 주세요');
-  const items = ids.map(id => S.items.find(i => i.id === id));
-  const memo = val('tl-memo') || null, sunday = S.tab === 'att' ? S.attDate : lastSunday();
-  const sum = items.reduce((a, i) => a + i.points, 0);
-  await q(sb.from('talent_logs').insert(items.map(it => ({ child_id: childId, sunday, item_id: it.id, label: it.name, points: it.points, memo, source: 'manual', created_by: S.me.id }))), `${items.map(i => i.name).join('·')} +${sum} 지급`);
-  await refreshTotals(); openTalent(childId); if (S.tab === 'att') viewAtt();
-}
-async function cancelTalent(id, childId, after) {
-  const { data: l } = await sb.from('talent_logs').select('*').eq('id', id).maybeSingle();
-  if (!l) return;
-  const kid = childById(l.child_id)?.name || '';
-  if (!await askDelete(l.source === 'spend' ? '달란트 사용을 취소할까요?' : '달란트 지급을 취소할까요?', `${kid} · ${l.label} ${l.points > 0 ? '+' : ''}${l.points} · ${fmtDate(l.sunday)}\n취소하면 기록이 지워지고 합계에서 빠져요.`, '취소하기')) return;
-  await q(sb.from('talent_logs').delete().eq('id', id), '취소했어요');
-  await refreshTotals();
-  if (after) after(); else { openTalent(childId); if (S.tab === 'att') viewAtt(); }
-}
-async function spendTalent(childId) {
-  const raw = val('tl-spend').replace(/[,\s]/g, ''), n = /^\d+$/.test(raw) ? parseInt(raw, 10) : 0;
-  if (!n || n < 1) return toast('사용한 달란트를 숫자(정수)로 적어주세요');
-  if (n > (S.totals[childId] || 0)) return toast('가진 달란트보다 많아요');
-  await q(sb.from('talent_logs').insert({ child_id: childId, sunday: lastSunday(), label: '사용', points: -n, source: 'spend', created_by: S.me.id }), `${n}달란트 차감`);
-  await refreshTotals(); openTalent(childId); if (S.tab === 'att') viewAtt();
-}
-
-
 
 function openChildForm(childId) {
   const c = childId ? childById(childId) : null;
@@ -225,22 +153,36 @@ function openChildForm(childId) {
     <div class="grid2"><label class="item-chip row" style="justify-content:center"><input type="radio" name="cf-g" value="남" ${c?.gender === '남' ? 'checked' : ''} style="width:18px;height:18px">남자</label><label class="item-chip row" style="justify-content:center"><input type="radio" name="cf-g" value="여" ${c?.gender === '여' ? 'checked' : ''} style="width:18px;height:18px">여자</label></div>
     <div class="grid2"><select id="cf-bm"><option value="">생일 월 (선택)</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${c?.birth_month === i + 1 ? 'selected' : ''}>${i + 1}월</option>`).join('')}</select>
       <select id="cf-bd"><option value="">일</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${c?.birth_day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></div>
+    <label class="row" style="gap:6px"><input type="checkbox" id="cf-lunar" ${c?.birth_lunar ? 'checked' : ''} style="width:20px;height:20px">음력 생일 <span class="sub">(양력으로 바꿔서 보여줘요)</span></label>
+    <div class="sub" id="cf-bd-preview" style="color:var(--accent);font-weight:600;min-height:18px"></div>
     <textarea id="cf-note" placeholder="특이사항 (성향, 분리불안, 좋아하는 것 등)">${esc(c?.note)}</textarea>
     <div class="sub">연락처·생년월일·주소는 넣지 않아요.</div>
     <button class="btn" style="width:100%" id="cf-save">저장</button>
     ${c ? `<button class="btn warn" style="width:100%" id="cf-del">명단에서 빼기</button>` : ''}</div>`);
+  const cfLunar = document.getElementById('cf-lunar'), cfPrev = document.getElementById('cf-bd-preview');
+  const cfPreview = () => {
+    const m = +val('cf-bm') || 0, d = +val('cf-bd') || 0;
+    if (cfPrev) cfPrev.textContent = cfLunar?.checked ? (LunarK.lunarPreview(m, d) || (m && !d ? '일까지 고르면 양력 날짜를 보여줘요' : '')) : '';
+  };
+  ['cf-bm', 'cf-bd'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = cfPreview; });
+  if (cfLunar) cfLunar.onchange = cfPreview;
+  cfPreview();
   document.getElementById('cf-save').onclick = async () => {
     const bm = val('cf-bm') ? +val('cf-bm') : null, bd = bm && val('cf-bd') ? +val('cf-bd') : null;
+    const lunar = !!cfLunar?.checked;
     const row = { name: val('cf-name'), class_id: +(document.querySelector('input[name=cf-class]:checked')?.value || 0), gender: document.querySelector('input[name=cf-g]:checked')?.value || null, birth_month: bm, birth_day: bd, note: val('cf-note') || null };
     if (!row.name) return toast('이름을 적어주세요');
     if (!row.class_id) return toast('반을 골라주세요');
-    if (bd && bd > new Date(2024, bm, 0).getDate()) return toast(`${bm}월에는 ${bd}일이 없어요`);
+    if (lunar && bm && !bd) return toast('음력 생일은 일까지 골라 주세요');
+    if (lunar && bd > 30) return toast('음력은 29일 또는 30일까지예요');
+    if (!lunar && bd && bd > new Date(2024, bm, 0).getDate()) return toast(`${bm}월에는 ${bd}일이 없어요`);
+    if (S.hasBirthLunar) row.birth_lunar = lunar;
     if (c) await q(sb.from('children').update(row).eq('id', c.id), '저장했어요');
     else await q(sb.from('children').insert(row), '추가했어요');
     await loadCore(); closeModal(); render(); if (c) openChild(c.id);
   };
   if (c) document.getElementById('cf-del').onclick = async () => {
-    if (!await askDelete(`${c.name}을(를) 명단에서 뺄까요?`, '출석·달란트·기도제목 기록은 남고, 명단과 출석 화면에서만 사라져요.', '명단에서 빼기')) return;
+    if (!await askDelete(`${c.name}을(를) 명단에서 뺄까요?`, '출석·기도제목 기록은 남고, 명단과 출석 화면에서만 사라져요.', '명단에서 빼기')) return;
     await q(sb.from('children').update({ active: false }).eq('id', c.id), '명단에서 뺐어요');
     await loadCore(); closeModal(); render();
   };
@@ -264,9 +206,8 @@ async function openChild(childId) {
   const rate = att.length ? Math.round(att.filter(a => a.present).length / att.length * 100) : null;
   modal(`${esc(c.name)} ${GENDER_TAG(c.gender)}<span class="tag">${esc(className(c.class_id))}</span>`, `
     <div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap">
-      <span class="tag gold" style="font-size:13px;padding:5px 10px" onclick="openTalent('${c.id}')">달란트 ${S.totals[c.id] || 0} ›</span>
       ${rate != null ? `<span class="tag" style="font-size:13px;padding:5px 10px">최근 출석률 ${rate}%</span>` : ''}
-      ${(() => { const t = c.birth_month ? `🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}` : (ed ? '🎂 생일 등록하기' : '생일 미등록'); return ed ? `<button class="tag ${c.birth_month ? '' : 'boy'}" id="bd-chip" style="font-size:13px;padding:5px 10px;cursor:pointer;border:0" onclick="editChildBirth('${c.id}')">${t}</button>` : `<span class="tag" style="font-size:13px;padding:5px 10px">${t}</span>`; })()}
+      ${(() => { const nb = c.birth_lunar ? LunarK.nextBirthday(c, ymd(new Date())) : null; const t = c.birth_month ? (c.birth_lunar ? `🎂 음력 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}${nb ? ` · 양력 ${nb.y}년 ${nb.m}월 ${nb.d}일` : ''}` : `🎂 ${c.birth_month}월${c.birth_day ? ' ' + c.birth_day + '일' : ''}`) : (ed ? '🎂 생일 등록하기' : '생일 미등록'); return ed ? `<button class="tag ${c.birth_month ? '' : 'boy'}" id="bd-chip" style="font-size:13px;padding:5px 10px;cursor:pointer;border:0" onclick="editChildBirth('${c.id}')">${t}</button>` : `<span class="tag" style="font-size:13px;padding:5px 10px">${t}</span>`; })()}
     </div>
     <div id="bd-panel"></div>
     <div class="card" style="border:1.5px solid var(--warn)"><h3>⚠ 안전 메모 <span class="sub">(모든 교사가 봐요)</span></h3>
@@ -308,12 +249,25 @@ function editChildBirth(id) {
   box.innerHTML = `<div class="card"><div class="sub" style="margin-bottom:6px">생일 (연도는 받지 않아요)</div><div class="grid2">
     <select id="bd-m"><option value="">월</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${c.birth_month === i + 1 ? 'selected' : ''}>${i + 1}월</option>`).join('')}</select>
     <select id="bd-d"><option value="">일</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${c.birth_day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></div>
+    <label class="row" style="gap:6px;margin-top:8px"><input type="checkbox" id="bd-lunar" ${c.birth_lunar ? 'checked' : ''} style="width:20px;height:20px">음력 생일 <span class="sub">(양력으로 바꿔 보여줘요)</span></label>
+    <div class="sub" id="bd-preview" style="color:var(--accent);font-weight:600;min-height:18px"></div>
     <div class="grid2" style="margin-top:8px"><button class="btn ghost sm" id="bd-no">취소</button><button class="btn sm" id="bd-ok">저장</button></div></div>`;
+  const bdLunar = document.getElementById('bd-lunar'), bdPrev = document.getElementById('bd-preview');
+  const bdPreview = () => {
+    const m = +val('bd-m') || 0, d = +val('bd-d') || 0;
+    if (bdPrev) bdPrev.textContent = bdLunar?.checked ? (LunarK.lunarPreview(m, d) || (m && !d ? '일까지 고르면 양력 날짜를 보여줘요' : '')) : '';
+  };
+  ['bd-m', 'bd-d'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = bdPreview; });
+  if (bdLunar) bdLunar.onchange = bdPreview;
+  bdPreview();
   document.getElementById('bd-no').onclick = () => { box.innerHTML = ''; };
   document.getElementById('bd-ok').onclick = () => {
     const bm = val('bd-m') ? +val('bd-m') : null, bd = bm && val('bd-d') ? +val('bd-d') : null;
-    if (bd && bd > new Date(2024, bm, 0).getDate()) return toast(`${bm}월에는 ${bd}일이 없어요`);
-    saveChildFields(id, { birth_month: bm, birth_day: bd });
+    const lunar = !!bdLunar?.checked;
+    if (lunar && bm && !bd) return toast('음력 생일은 일까지 골라 주세요');
+    if (lunar && bd > 30) return toast('음력은 29일 또는 30일까지예요');
+    if (!lunar && bd && bd > new Date(2024, bm, 0).getDate()) return toast(`${bm}월에는 ${bd}일이 없어요`);
+    saveChildFields(id, S.hasBirthLunar ? { birth_month: bm, birth_day: bd, birth_lunar: lunar } : { birth_month: bm, birth_day: bd });
   };
 }
 function editChildNote(id) {

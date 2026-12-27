@@ -56,10 +56,11 @@ function upcomingList(evRows, today = ymd(new Date()), bday = null) {
       const d = lastSundayOf(y, m);
       if (d >= today && d <= last) addAuto({ day: d, end_day: null, title: '챈트발표', memo: '매월 마지막 주일' });
     }
-    // 매월 첫 주일은 생일파티 — 그 달에 생일(월)이 있는 승인된 선생님·아이가 1명 이상일 때만
+    // 매월 첫 주일은 생일파티 — 그 달에 생일(월)이 있는 승인된 선생님·아이가 1명 이상일 때만 (음력은 그 해 양력 달로)
     const fs = firstSunday(y, m);
+    const bdIn = p => { const s = LunarK.birthSolar(p, y); return !!s && s.m === m; };
     if (fs >= today && fs <= last) {
-      const bt = (bd.teachers || []).filter(t => t.approved && t.birth_month === m), bk = (bd.children || []).filter(c => c.birth_month === m);
+      const bt = (bd.teachers || []).filter(t => t.approved && bdIn(t)), bk = (bd.children || []).filter(bdIn);
       if (bt.length + bk.length > 0) {
         const names = [...bt.map(t => `${t.name} T`), ...bk.map(c => c.name)].join(', ');
         addAuto({ day: fs, end_day: null, title: `${m}월 생일파티 · ${bt.length + bk.length}명`, memo: names || '매월 첫 주일 예배 중' });
@@ -115,10 +116,14 @@ async function viewHome() {
   const contactOf = id => contacts.find(x => x.child_id === id);
   const month = new Date().getMonth() + 1, nextMonth = month % 12 + 1, thisYear = new Date().getFullYear();
   const bdayGroup = m => {
-    const kids = S.children.filter(c => c.birth_month === m).sort((a, b) => (a.birth_day || 99) - (b.birth_day || 99));
-    const ts = S.teachers.filter(t => t.approved && t.birth_month === m).sort((a, b) => a.birth_day - b.birth_day);
-    const party = firstSunday(m >= month ? thisYear : thisYear + 1, m); // 생일파티는 매월 첫 주일 예배 중에
-    return { m, kids, ts, party, soon: partySoon(party) };
+    const yr = m >= month ? thisYear : thisYear + 1;
+    const solOf = p => LunarK.birthSolar(p, yr);
+    const bdIn = p => { const s = solOf(p); return !!s && s.m === m; };
+    const dayOf = p => { const s = solOf(p); return s && s.d ? s.d : 99; };
+    const kids = S.children.filter(bdIn).sort((a, b) => dayOf(a) - dayOf(b));
+    const ts = S.teachers.filter(t => t.approved && bdIn(t)).sort((a, b) => dayOf(a) - dayOf(b));
+    const party = firstSunday(yr, m); // 생일파티는 매월 첫 주일 예배 중에
+    return { m, yr, kids, ts, party, soon: partySoon(party) };
   };
   const bdays = [bdayGroup(month), bdayGroup(nextMonth)].filter(g => g.kids.length || g.ts.length);
 
@@ -152,8 +157,8 @@ async function viewHome() {
     <div class="card fold-card" id="fold-card">
       <details id="fold-pray" hidden><summary class="row between"><span>🙏 반별 기도제목</span><span class="sub" id="fold-pray-n"></span></summary></details>
       ${bdays.length ? `<details id="fold-bday" ${bdays.some(g => g.soon) ? 'open' : ''}><summary class="row between"><span>🎂 ${month}월·${nextMonth}월 생일파티</span><span class="sub">${bdays.reduce((n, g) => n + g.kids.length + g.ts.length, 0)}명 ›</span></summary>${bdays.map(g => `<div style="margin:8px 0 4px" class="name">${g.m}월 생일파티${g.soon ? ' <span class="tag warn">이번 주</span>' : ''}</div>
-      ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${t.birth_month}/${t.birth_day}</span>`).join('')}
-      ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_day ? ' ' + c.birth_month + '/' + c.birth_day : ''}</span>`).join('')}`).join('')}</details>` : ''}
+      ${g.ts.map(t => `<span class="tag" style="font-size:13px;padding:4px 10px;margin:2px">🎉 ${esc(t.name)} T ${esc(LunarK.birthdayShort(t, g.yr))}</span>`).join('')}
+      ${g.kids.map(c => `<span class="tag gold" style="font-size:13px;padding:4px 10px;margin:2px">${esc(c.name)} · ${esc(className(c.class_id))}${c.birth_month ? ' ' + esc(LunarK.birthdayShort(c, g.yr)) : ''}</span>`).join('')}`).join('')}</details>` : ''}
     </div>
   `;
   keepOpenDay = null;

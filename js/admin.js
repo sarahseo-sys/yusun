@@ -33,7 +33,6 @@ async function viewAdmin() {
     <div class="card row between"><div><h3 style="margin:0">빠진 아이 <span class="sub" id="gone-n"></span></h3><div class="sub">명단에서 뺀 아이를 보고 다시 넣어요</div></div><button class="btn ghost sm" onclick="openGone()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">월간 보고</h3><div class="sub">한 달 출석 요약과 6개월 추이, 엑셀로 받기</div></div><button class="btn ghost sm" style="flex:none" onclick="openMonthly()">열기</button></div>
     <div class="card row between"><div><h3 style="margin:0">변경 기록</h3><div class="sub">누가 언제 무엇을 바꿨는지 1년 동안 남아요</div></div><button class="btn ghost sm" style="flex:none" onclick="openChangeLog()">열기</button></div>
-    <div class="card row between"><div><h3 style="margin:0">달란트 항목</h3><div class="sub">선생님들도 '+달란트' 창에서 항목을 만들 수 있어요</div></div><button class="btn ghost sm" style="white-space:nowrap;flex:none" onclick="openItemManager()">항목 관리</button></div>
     <div class="card"><h3>백업</h3><div class="sub" style="margin-bottom:8px">무료 플랜은 자동 백업이 없어요. 한 달에 한 번 내려받아 두세요.</div>
       <button class="btn" style="width:100%" onclick="backup()">전체 데이터 엑셀로 내려받기</button></div>`;
   loadNoticeAdmin();
@@ -129,56 +128,15 @@ function openTeacher(id, approving = false) {
   const del = document.getElementById('tt-del');
   if (del) del.onclick = async () => { if (!await askDelete(`${t.name} 선생님 계정을 삭제할까요?`, '앱에 더 이상 들어올 수 없어요. 그동안 남긴 기록은 지워지지 않아요.')) return; await q(sb.from('teachers').delete().eq('id', id), '삭제했어요'); dropAuthUser(id); closeModal(); viewAdmin(); };
 }
-let itemBack = null;
-function backToItems() { if (S.tab === 'admin') viewAdmin(); else openItemManager(itemBack); }
-async function openItemManager(childId) {
-  itemBack = childId || null;
-  const { data: u } = await sb.from('talent_item_usage').select('*');
-  const uses = Object.fromEntries((u || []).map(x => [x.item_id, x.uses]));
-  modal('달란트 항목 관리', `<div class="card">
-      ${S.items.map(i => `<div class="list-item"><div class="grow"><span class="name">${esc(i.name)}</span> <span class="sub">+${i.points}${i.active ? '' : ' · 사용 안 함'}</span><div class="sub">지급 ${uses[i.id] || 0}건${i.created_by ? ' · ' + esc(teacherName(i.created_by)) + ' 만듦' : ''}</div></div>
-        ${isAdmin() || i.created_by === S.me.id ? `<button class="btn warn sm" onclick="delItem(${i.id})">삭제</button>` : ''}</div>`).join('')}
-      <div class="row" style="margin-top:8px"><input id="it-new2" placeholder="새 항목 (예: 전도)" class="grow"><button class="btn sm" onclick="addItem('it-new2')">추가</button></div>
-      <div class="sub" style="margin-top:6px">항목은 누구나 만들 수 있고, 만든 선생님과 관리자만 지울 수 있어요. 이미 지급된 항목은 지급을 모두 취소해야 지울 수 있어요.</div></div>`,
-    childId ? () => openTalent(childId) : null);
-}
-async function addItem(inputId, childId) {
-  const name = val(inputId); if (!name) return toast('항목 이름을 적어주세요');
-  if (S.items.some(i => i.name === name)) return toast('같은 이름의 항목이 이미 있어요');
-  await q(sb.from('talent_items').insert({ name, points: 1, sort: S.items.length + 1, created_by: S.me.id }), `'${name}' 항목을 만들었어요`);
-  await loadCore();
-  if (childId) openTalent(childId); else backToItems();
-}
-async function delItem(id) {
-  const it = S.items.find(i => i.id === id);
-  const { data: logs } = await sb.from('talent_logs').select('*').eq('item_id', id).order('sunday', { ascending: false });
-  if (logs && logs.length) return openItemUsage(id);
-  if (!await askDelete(`'${it.name}' 항목을 삭제할까요?`, '이 항목으로 지급된 달란트는 없어요.')) return;
-  await q(sb.from('talent_items').delete().eq('id', id), '항목을 삭제했어요');
-  await loadCore(); closeModal(true); backToItems();
-}
-async function openItemUsage(id) {
-  const it = S.items.find(i => i.id === id);
-  const { data: logs } = await sb.from('talent_logs').select('*').eq('item_id', id).order('sunday', { ascending: false });
-  const list = logs || [];
-  const blocked = list.filter(l => !canEditChild(l.child_id)).length;
-  modal(`'${esc(it.name)}' 지급 내역`, `
-    <div class="card">${list.length ? `<div class="sub" style="margin-bottom:6px">이 항목으로 지급된 달란트가 ${list.length}건 있어서 바로 지울 수 없어요. 아래에서 모두 취소하면 삭제할 수 있어요.</div>
-      ${list.map(l => `<div class="list-item"><div class="grow"><span class="name">${esc(childById(l.child_id)?.name || '(명단에서 뺀 아이)')}</span><span class="tag">${esc(className(childById(l.child_id)?.class_id))}</span><div class="sub">${fmtDate(l.sunday)} · +${l.points} · ${esc(teacherName(l.created_by))}</div></div>
-        ${canEditChild(l.child_id) ? `<button class="btn warn sm" onclick="cancelTalent('${l.id}','${l.child_id}',()=>openItemUsage(${id}))">지급 취소</button>` : '<span class="sub">담당 반 아님</span>'}</div>`).join('')}
-      ${blocked ? `<div class="sub" style="margin-top:6px">${blocked}건은 다른 반이라 그 반 선생님이나 관리자가 취소해야 해요.</div>` : ''}`
-      : `<div class="sub">지급 내역이 모두 취소됐어요. 이제 항목을 삭제할 수 있어요.</div><button class="btn warn" style="width:100%;margin-top:10px" onclick="delItem(${id})">'${esc(it.name)}' 항목 삭제</button>`}</div>`, backToItems);
-}
 async function backup() {
   if (!window.XLSX) { await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
   const all = async (table, order) => { let out = [], from = 0; for (;;) { const { data } = await sb.from(table).select('*').order(order).range(from, from + 999); out = out.concat(data || []); if (!data || data.length < 1000) return out; from += 1000; } };
   const kidName = id => S.children.find(c => c.id === id)?.name || '';
-  const [kids, att, tl, pr, ob, sf, gd] = await Promise.all([all('children', 'name'), all('attendance', 'sunday'), all('talent_logs', 'created_at'), all('prayer_requests', 'created_at'), all('observations', 'created_at'), all('safety_notes', 'created_at'), all('guardians', 'created_at')]);
+  const [kids, att, pr, ob, sf, gd] = await Promise.all([all('children', 'name'), all('attendance', 'sunday'), all('prayer_requests', 'created_at'), all('observations', 'created_at'), all('safety_notes', 'created_at'), all('guardians', 'created_at')]);
   const wb = XLSX.utils.book_new();
   const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
-  add('아이', kids.map(k => ({ 이름: k.name, 반: className(k.class_id), 성별: k.gender, 생일월: k.birth_month, 생일일: k.birth_day, 특이사항: k.note, 형제: k.family_id ? kids.filter(x => x.family_id === k.family_id && x.id !== k.id).map(x => x.name).join(', ') : '', 재적: k.active ? 'O' : 'X' })));
+  add('아이', kids.map(k => ({ 이름: k.name, 반: className(k.class_id), 성별: k.gender, 생일월: k.birth_month, 생일일: k.birth_day, 생일음력: k.birth_lunar ? 'O' : '', 특이사항: k.note, 형제: k.family_id ? kids.filter(x => x.family_id === k.family_id && x.id !== k.id).map(x => x.name).join(', ') : '', 재적: k.active ? 'O' : 'X' })));
   add('출석', att.map(a => ({ 주일: a.sunday, 아이: kidName(a.child_id), 반: className(childById(a.child_id)?.class_id), 상태: STATUS_LABEL[a.status] })));
-  add('달란트', tl.map(l => ({ 주일: l.sunday, 아이: kidName(l.child_id), 항목: l.label, 점수: l.points, 메모: l.memo, 기록: teacherName(l.created_by) })));
   add('기도제목', pr.map(p => ({ 날짜: p.created_at.slice(0, 10), 아이: kidName(p.child_id), 내용: p.content, 응답: p.answered ? 'O' : '' })));
   add('관찰기록', ob.map(o => ({ 날짜: o.created_at.slice(0, 10), 아이: kidName(o.child_id), 내용: o.content, 기록: teacherName(o.created_by) })));
   add('안전메모', sf.map(s => ({ 아이: kidName(s.child_id), 내용: s.content })));
@@ -200,7 +158,7 @@ viewAdmin = async function () {
 };
 async function openGone() {
   const ks = await goneKids();
-  modal('빠진 아이', ks.length ? `<div class="card"><div class="sub" style="margin-bottom:6px">되살리면 마지막에 있던 반으로 돌아가고, 출석·달란트 기록도 그대로 보여요.</div>${ks.map(k => `<div class="list-item"><div class="grow"><span class="name">${esc(k.name)}</span> <span class="tag">${esc(className(k.class_id))}</span></div><button class="btn ghost sm" style="flex:none" data-revive="${k.id}" data-name="${esc(k.name)}">되살리기</button></div>`).join('')}</div>` : '<div class="card"><div class="empty">빠진 아이가 없어요</div></div>');
+  modal('빠진 아이', ks.length ? `<div class="card"><div class="sub" style="margin-bottom:6px">되살리면 마지막에 있던 반으로 돌아가고, 출석 기록도 그대로 보여요.</div>${ks.map(k => `<div class="list-item"><div class="grow"><span class="name">${esc(k.name)}</span> <span class="tag">${esc(className(k.class_id))}</span></div><button class="btn ghost sm" style="flex:none" data-revive="${k.id}" data-name="${esc(k.name)}">되살리기</button></div>`).join('')}</div>` : '<div class="card"><div class="empty">빠진 아이가 없어요</div></div>');
   document.querySelectorAll('[data-revive]').forEach(b => b.onclick = async () => {
     if (!await askDelete(`${b.dataset.name} 아이를 다시 명단에 넣을까요?`, '마지막에 있던 반으로 돌아가요.', '되살리기')) return;
     await q(sb.from('children').update({ active: true }).eq('id', b.dataset.revive), '명단에 다시 넣었어요');

@@ -8,11 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="유치부">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="좋은교회 유치부 선생님들이 함께 쓰는 출석·달란트·기도제목·공지 공간">
+<meta name="description" content="좋은교회 유치부 선생님들이 함께 쓰는 출석·기도제목·공지 공간">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://kids-teachers.vercel.app/">
 <meta property="og:title" content="좋은교회 유치부 교사방">
-<meta property="og:description" content="초대받은 선생님만 쓰는 공간 · 출석, 달란트, 기도제목, 공지">
+<meta property="og:description" content="초대받은 선생님만 쓰는 공간 · 출석, 기도제목, 공지">
 <meta property="og:image" content="https://kids-teachers.vercel.app/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -77,7 +77,6 @@ body{word-break:keep-all;overflow-wrap:break-word}
 .status.present{background:var(--accent);color:#fff}
 .status.late{background:var(--gold);color:#fff}
 .status.absent{background:var(--warn);color:#fff}
-.talent-btn{min-width:44px;padding:6px 6px;border-radius:8px;background:none;border:1px solid #ecd9a8;color:#a37b1c;font-weight:600;font-size:12px}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs .in{display:flex;max-width:560px;width:100%}
 nav.tabs button{flex:1;padding:10px 0 8px;font-size:12px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -219,6 +218,7 @@ small.del{color:var(--sub);font-size:12px;margin-left:6px}
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/appinfo.js"></script>
+<script src="/js/lunar.js"></script>
 <script src="/js/core.js"></script>
 <script src="/js/verses.js"></script>
 <script src="/js/home.js"></script>

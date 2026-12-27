@@ -23,7 +23,7 @@ document.addEventListener('click', e => {
 const INFO = window.APP_INFO || { name: '좋은교회 유치부 교사방', version: '', church: '', details: [] };
 
 const DUTIES = ['예배팀', '찬양팀', '섬김팀', '운영팀'];
-const SIGNUP_CLASSES = [[1, '사랑반'], [2, '4세반'], [3, '5세반'], [4, '6세반'], [5, '7세반']]; // 로그인 전에는 반 목록을 못 읽어서 고정 (서버가 id를 다시 검사)
+const SIGNUP_CLASSES = [[1, '사랑반'], [3, '4·5세반'], [4, '6세반'], [5, '7세반']]; // 로그인 전에는 반 목록을 못 읽어서 고정 (서버가 id를 다시 검사)
 const DUTY_DESC = { '예배팀': '예배 사회·인도·PPT·음향', '찬양팀': '챈트·율동·반주', '섬김팀': '환경조성·간식·SNS·사진', '운영팀': '행정·회계·기록, 행사 준비·물품 구매' };
 const GENDER_TAG = g => g === '남' ? '<span class="tag boy">남</span>' : g === '여' ? '<span class="tag girl">여</span>' : '';
 const ROLE_LABEL = { admin: '관리자', teacher: '교사', preacher: '설교자' };
@@ -31,7 +31,7 @@ const STATUS_LABEL = { present: '출석', late: '출석', absent: '결석' }; //
 
 const S = {
   session: null, me: null, tab: 'home',
-  classes: [], teachers: [], tclasses: [], children: [], safety: [], items: [], totals: {},
+  classes: [], teachers: [], tclasses: [], children: [], safety: [], hasBirthLunar: false,
   attDate: null, attClass: null, attendance: [], attQuery: '', sundays: [], promo: null,
   openSec: new Set(), notices: [], reads: [], tasks: [], sunday: null, absentees: [], events: [], calMonth: null, calDay: null,
 };
@@ -111,23 +111,17 @@ async function boot() {
 }
 
 async function loadCore(strict) {
-  const [classes, teachers, tclasses, children, safety, items, totals] = await Promise.all([
+  const [classes, teachers, tclasses, children, safety] = await Promise.all([
     sb.from('classes').select('*').order('sort'),
     sb.from('teachers').select('*').order('name'),
     sb.from('teacher_classes').select('*'),
     sb.from('children').select('*').eq('active', true).order('name'),
     sb.from('safety_notes').select('*').order('created_at'),
-    sb.from('talent_items').select('*').order('sort'),
-    sb.from('talent_totals').select('*'),
   ]);
   if (strict) { const bad = [classes, teachers, children].find(r => r.error); if (bad) throw bad.error; } // 시작할 때 핵심 목록을 못 받으면 빈 화면 대신 다시 시도 안내
   S.classes = classes.data || []; S.teachers = teachers.data || []; S.tclasses = tclasses.data || [];
-  S.children = children.data || []; S.safety = safety.data || []; S.items = items.data || [];
-  S.totals = Object.fromEntries((totals.data || []).map(t => [t.child_id, t.total]));
-}
-async function refreshTotals() {
-  const { data } = await sb.from('talent_totals').select('*');
-  S.totals = Object.fromEntries((data || []).map(t => [t.child_id, t.total]));
+  S.children = children.data || []; S.safety = safety.data || [];
+  S.hasBirthLunar = 'birth_lunar' in ((children.data || [])[0] || (teachers.data || [])[0] || {}); // 서버에 음력 생일 칸이 있는지
 }
 
 // ---------- 로그인 ----------
@@ -274,8 +268,10 @@ function openMy() {
       <div class="row"><input id="my-name" value="${esc(S.me.name)}" maxlength="20" class="grow"><button class="btn sm" id="my-name-save">변경</button></div></div>
     <div class="card stack"><h3>내 생일 <span class="sub">(홈 화면에 선생님 생일로 보여요)</span></h3>
       <div class="row"><select id="my-bm" class="grow"><option value="">월</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${S.me.birth_month === i + 1 ? 'selected' : ''}>${i + 1}월</option>`).join('')}</select>
-        <select id="my-bd" class="grow"><option value="">일</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${S.me.birth_day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select>
-        <button class="btn sm" id="my-bd-save">저장</button></div>
+        <select id="my-bd" class="grow"><option value="">일</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${S.me.birth_day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></div>
+      <label class="row" style="gap:6px;padding:2px 0"><input type="checkbox" id="my-lunar" ${S.me.birth_lunar ? 'checked' : ''} style="width:20px;height:20px">음력 생일 <span class="sub">(음력으로 고르면 양력 날짜로 바꿔 보여줘요)</span></label>
+      <div class="sub" id="my-bd-preview" style="color:var(--accent);font-weight:600;min-height:18px"></div>
+      <button class="btn sm" id="my-bd-save">저장</button>
       ${S.me.birth_month ? `<button class="sub" style="text-decoration:underline;text-align:left;padding:0" id="my-bd-clear">생일 지우기</button>` : ''}</div>
     <div class="card"><h3>내 정보</h3>
       <div class="list-item"><span class="grow sub">이메일</span><span>${esc(S.session.user.email)}</span></div>
@@ -297,16 +293,28 @@ function openMy() {
     S.me.name = name; const t = S.teachers.find(x => x.id === S.me.id); if (t) t.name = name;
     closeModal(); render();
   };
-  const saveBd = async (m, d) => {
-    await q(sb.rpc('update_my_birthday', { m, d }), m ? `생일을 ${m}월 ${d}일로 저장했어요` : '생일을 지웠어요');
-    S.me.birth_month = m; S.me.birth_day = d; const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d });
+  const myLunar = document.getElementById('my-lunar'), myPrev = document.getElementById('my-bd-preview');
+  const myBdPreview = () => {
+    const m = +val('my-bm') || 0, d = +val('my-bd') || 0;
+    if (myPrev) myPrev.textContent = myLunar?.checked ? (LunarK.lunarPreview(m, d) || (m && !d ? '일까지 고르면 양력 날짜를 보여줘요' : '')) : '';
+  };
+  ['my-bm', 'my-bd'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = myBdPreview; });
+  if (myLunar) myLunar.onchange = myBdPreview;
+  myBdPreview();
+  const saveBd = async (m, d, lunar = false) => {
+    const hasCol = 'birth_lunar' in S.me;
+    await q(sb.rpc('update_my_birthday', hasCol ? { m, d, lunar } : { m, d }), m ? `생일을 ${lunar ? '음력 ' : ''}${m}월 ${d}일로 저장했어요` : '생일을 지웠어요');
+    S.me.birth_month = m; S.me.birth_day = d; if (hasCol) S.me.birth_lunar = lunar;
+    const t = S.teachers.find(x => x.id === S.me.id); if (t) Object.assign(t, { birth_month: m, birth_day: d, ...(hasCol ? { birth_lunar: lunar } : {}) });
     closeModal(); render();
   };
   document.getElementById('my-bd-save').onclick = () => {
     const m = +val('my-bd') && +val('my-bm') ? +val('my-bm') : null, d = m ? +val('my-bd') : null;
+    const lunar = !!myLunar?.checked;
     if (!m) return toast('월과 일을 모두 골라주세요');
-    if (d > new Date(2024, m, 0).getDate()) return toast(`${m}월에는 ${d}일이 없어요`);
-    saveBd(m, d);
+    if (lunar && d > 30) return toast('음력은 29일 또는 30일까지예요');
+    if (!lunar && d > new Date(2024, m, 0).getDate()) return toast(`${m}월에는 ${d}일이 없어요`);
+    saveBd(m, d, lunar);
   };
   const clr = document.getElementById('my-bd-clear');
   if (clr) clr.onclick = async () => { if (await askDelete('생일을 지울까요?', '홈 화면 생일 목록에서 빠져요.', '지우기')) saveBd(null, null); };
