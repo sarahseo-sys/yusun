@@ -6,13 +6,34 @@ const MAX_RECEIPTS = 5;
 const canHandle = () => isAdmin() || !!S.me?.is_treasurer;
 const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
 const claimTag = st => { const [l, c, b] = CLAIM_ST[st] || CLAIM_ST.submitted; return `<span class="tag" style="color:${c};background:${b};font-weight:700">${l}</span>`; };
-let CL = { items: [], mine: [], all: null, incomes: null, incErr: false, view: 'mine', filter: 'submitted', year: null, hYear: 'all', hMonth: 'all', incYear: null, incMonth: 'all', openMonth: null, pics: [], keep: [], seq: 0, draftId: null, incDraftId: null };
+let CL = { items: [], mine: [], all: null, incomes: null, incErr: false, view: 'mine', filter: 'submitted', year: null, hYear: 'all', hMonth: 'all', incYear: null, incMonth: 'all', openMonth: null, pics: [], keep: [], seq: 0, draftId: null, incDraftId: null, payFor: null, payYear: null, payMonth: null };
 const INC_CATS = ['주일헌금', '감사헌금', '교회지원금', '이월금', '기타']; // 수입 분류 추천 (직접 적어도 돼요)
 const incYearOf = i => +i.received_on.slice(0, 4);
 const incMonthOf = i => +i.received_on.slice(5, 7);
 const fullDate = s => `${s.slice(0, 4)}년 ${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일`;
-// 합계에 넣는 해: 지급 완료된 청구는 연결한 예산 항목의 해, 나머지는 사용한 날의 해
-const claimYear = c => { const it = c.status === 'paid' && c.budget_item_id ? CL.items.find(i => i.id === c.budget_item_id) : null; return it ? it.year : +c.used_on.slice(0, 4); };
+// 한국 시간(Asia/Seoul) 날짜 YYYY-MM-DD — 보는 기기의 시간대와 상관없이 같은 날짜로 바꿔요
+const kstDay = s => {
+  if (s instanceof Date) return new Date(s.getTime() + 9 * 3600000).toISOString().slice(0, 10);
+  const str = String(s ?? '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const d = new Date(/[zZ]$|[+-]\d\d:?\d\d$/.test(str) ? str : str.replace(' ', 'T') + '+09:00');
+  return isNaN(d) ? '' : new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 10);
+};
+// '2027-02' → '2027년 2월'
+const ymLabel = ym => `${+String(ym).slice(0, 4)}년 ${+String(ym).slice(5, 7)}월`;
+// 월별 지출 기준 날짜: 지급 완료는 고른 집계 월(expense_month) → 집행일(handled_at)의 한국 날짜 순, 접수·반려는 사용한 날
+const claimDate = c => c.status === 'paid' && c.expense_month ? `${c.expense_month}-01` : c.status === 'paid' && c.handled_at ? (kstDay(c.handled_at) || c.used_on) : c.used_on;
+const claimMonth = c => claimDate(c).slice(0, 7);
+// 합계에 넣는 해: 지급 완료된 청구는 연결한 예산 항목의 해, 나머지는 집계일(또는 사용한 날)의 해
+const claimYear = c => { const it = c.status === 'paid' && c.budget_item_id ? CL.items.find(i => i.id === c.budget_item_id) : null; return it ? it.year : +claimDate(c).slice(0, 4); };
+// 목록에 보여 줄 날: 사용한 날과 집계 월·집행일이 다르면 같이 보여 줘요
+const claimDayText = c => {
+  if (c.status !== 'paid') return fmtDate(c.used_on);
+  const ym = claimMonth(c);
+  if (c.expense_month) return ym === c.used_on.slice(0, 7) ? fmtDate(c.used_on) : `${fmtDate(c.used_on)} 사용 · ${+ym.slice(5, 7)}월 지출`;
+  const d = claimDate(c);
+  return d !== c.used_on ? `${fmtDate(c.used_on)} 사용 · ${fmtDate(d)} 집행` : fmtDate(c.used_on);
+};
 function ensureYear() {
   if (CL.year) return CL.year;
   const years = [...new Set(CL.items.map(i => i.year))].sort();
@@ -20,7 +41,7 @@ function ensureYear() {
   CL.year = years.includes(cy) ? cy : years.length ? years[years.length - 1] : cy;
   return CL.year;
 }
-// 한 해의 수입·지출 현황 (연간 요약과 월별 표에 같이 써요). 지출은 기존 '지급 합계'처럼 지급 완료된 청구이고, 달은 사용한 날 기준이에요.
+// 한 해의 수입·지출 현황 (연간 요약과 월별 표에 같이 써요). 지출은 기존 '지급 합계'처럼 지급 완료된 청구이고, 달은 고른 집계 월 → 집행일 → 사용한 날 순 기준이에요.
 function yearBooks(yr) {
   const inYear = (CL.all || []).filter(c => claimYear(c) === yr);
   const paid = inYear.filter(c => c.status === 'paid');
@@ -30,7 +51,7 @@ function yearBooks(yr) {
   const months = Array.from({ length: 12 }, (_, k) => {
     const m = k + 1;
     const incM = inc.filter(i => incMonthOf(i) === m).sort((a, b) => a.received_on.localeCompare(b.received_on));
-    const expM = paid.filter(c => +c.used_on.slice(5, 7) === m).sort((a, b) => a.used_on.localeCompare(b.used_on));
+    const expM = paid.filter(c => +claimDate(c).slice(5, 7) === m).sort((a, b) => claimDate(a).localeCompare(claimDate(b)) || a.used_on.localeCompare(b.used_on));
     const income = incM.reduce((a, i) => a + i.amount, 0), expense = expM.reduce((a, c) => a + c.amount, 0);
     return { m, incM, expM, income, expense, balance: income - expense };
   });
@@ -64,6 +85,8 @@ function itemsFor(yr, activeOnly = true) {
   if (!list.length) { const last = Math.max(0, ...CL.items.map(i => i.year)); list = CL.items.filter(i => i.year === last && (!activeOnly || i.active)); }
   return list;
 }
+// 그 해의 예산 항목만 (다른 해 항목으로 대신 채우지 않아요 — 연도를 골라 처리할 때 씀)
+const itemsOfYear = yr => CL.items.filter(i => i.year === yr && i.active);
 function itemOpts(items, sel) {
   const gs = [...new Set(items.map(i => i.grp || ''))];
   return gs.map(g => { const o = items.filter(i => (i.grp || '') === g).map(i => `<option value="${i.id}" ${sel === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join(''); return g ? `<optgroup label="${esc(g)}">${o}</optgroup>` : o; }).join('');
@@ -73,7 +96,7 @@ const itemName = id => CL.items.find(i => i.id === id)?.name || '';
 // ---------- 목록 ----------
 async function openClaims(view) {
   if (view) CL.view = view; else if (!canHandle()) CL.view = 'mine';
-  const my = ++CL.seq; CL.all = null; CL.err = false; CL.incErr = false;
+  const my = ++CL.seq; CL.all = null; CL.err = false; CL.incErr = false; CL.payFor = null; CL.payYear = null; CL.payMonth = null;
   modal('💳 지출 청구', '<div class="empty">불러오는 중…</div>');
   await loadClaimItems();
   const { data, error } = await sb.from('expense_claims').select('*').eq('claimer_id', S.me.id).order('created_at', { ascending: false }).limit(100);
@@ -115,7 +138,7 @@ async function claimsView(v) {
   drawClaims();
 }
 const claimRow = (c, showWho) => `<div class="list-item" onclick="openClaim('${c.id}')" style="cursor:pointer"><div class="grow"><div><span class="name">${esc(c.title)}</span></div>
-  <div class="sub">${fmtDate(c.used_on)}${showWho ? ' · ' + esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)') : ''}${c.budget_item_id ? ' · ' + esc(itemName(c.budget_item_id)) : ''}${c.receipts?.length ? ` · 📷 ${c.receipts.length}` : ''}</div></div>
+  <div class="sub">${claimDayText(c)}${showWho ? ' · ' + esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)') : ''}${c.budget_item_id ? ' · ' + esc(itemName(c.budget_item_id)) : ''}${c.receipts?.length ? ` · 📷 ${c.receipts.length}` : ''}</div></div>
   <div style="text-align:right"><div style="font-weight:700">${won(c.amount)}</div>${claimTag(c.status)}</div></div>`;
 function mineHtml() {
   const open = CL.mine.filter(c => c.status === 'submitted'), done = CL.mine.filter(c => c.status !== 'submitted');
@@ -127,9 +150,9 @@ function mineHtml() {
 }
 function handleHtml() {
   const f = CL.filter, all = CL.all || [], cy = String(new Date().getFullYear());
-  const years = [...new Set([...all.map(c => c.used_on.slice(0, 4)), ...(CL.incomes || []).map(i => i.received_on.slice(0, 4)), ...CL.items.map(i => String(i.year)), cy])].sort().reverse();
+  const years = [...new Set([...all.map(c => claimDate(c).slice(0, 4)), ...(CL.incomes || []).map(i => i.received_on.slice(0, 4)), ...CL.items.map(i => String(i.year)), cy])].sort().reverse();
   if (CL.hYear !== 'all' && !years.includes(CL.hYear)) CL.hYear = 'all';
-  const inM = all.filter(c => (CL.hYear === 'all' || c.used_on.slice(0, 4) === CL.hYear) && (CL.hMonth === 'all' || +c.used_on.slice(5, 7) === +CL.hMonth)); // 처리하기 목록은 '사용한 날' 기준으로 달을 골라요
+  const inM = all.filter(c => (CL.hYear === 'all' || claimDate(c).slice(0, 4) === CL.hYear) && (CL.hMonth === 'all' || +claimDate(c).slice(5, 7) === +CL.hMonth)); // 처리하기 목록은 '지급 완료=집행일, 그 외=사용한 날' 기준으로 달을 골라요
   const cnt = s => inM.filter(c => c.status === s).length;
   const list = f === 'all' ? inM : inM.filter(c => c.status === f);
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" onclick="CL.filter='${k}';drawClaims()">${l}</button>`;
@@ -140,6 +163,7 @@ function handleHtml() {
       <select id="cl-hy" aria-label="연도" style="flex:1;min-width:0;padding:8px 10px;font-size:15px" onchange="CL.hYear=this.value;drawClaims()">${opts(CL.hYear, [['all', '전체 기간'], ...years.map(y => [y, `${y}년`])])}</select>
       <select id="cl-hm" aria-label="월" style="flex:1;min-width:0;padding:8px 10px;font-size:15px" onchange="CL.hMonth=this.value;drawClaims()">${opts(CL.hMonth, [['all', '전체 달'], ...Array.from({ length: 12 }, (_, k) => [String(k + 1), `${k + 1}월`])])}</select>
     </div>
+    <div class="sub" style="margin:-4px 0 10px;font-size:12px">월 기준: 지급 완료는 집행일, 접수·반려는 사용한 날</div>
     <div class="card">${list.length ? list.map(c => claimRow(c, true)).join('') : '<div class="empty">해당하는 청구가 없어요</div>'}
       ${list.length ? `<div class="row between" style="padding-top:8px"><span class="sub">${mLabel} · ${list.length}건 합계</span><b>${won(list.reduce((a, c) => a + c.amount, 0))}</b></div>` : ''}</div>`;
 }
@@ -165,7 +189,7 @@ function sumHtml() {
     const open = CL.openMonth === x.m;
     const det = (!x.incM.length && !x.expM.length) ? '<div class="sub">이 달에는 수입·지출 내역이 없어요</div>'
       : x.incM.map(i => `<div class="list-item" style="padding:6px 0"><div class="grow" style="min-width:0"><div><span class="tag" style="margin-left:0">수입</span> <span>${esc(i.title)}</span></div><div class="sub">${fmtDate(i.received_on)}${i.category ? ' · ' + esc(i.category) : ''}</div></div><b style="flex:none;white-space:nowrap;color:var(--accent)">+${won(i.amount)}</b></div>`).join('')
-      + x.expM.map(c => `<div class="list-item" style="padding:6px 0"><div class="grow" style="min-width:0"><div><span class="tag warn" style="margin-left:0">지출</span> <span>${esc(c.title)}</span></div><div class="sub">${fmtDate(c.used_on)} · ${esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)')}${c.budget_item_id ? ' · ' + esc(itemName(c.budget_item_id)) : ''}</div></div><b style="flex:none;white-space:nowrap">-${won(c.amount)}</b></div>`).join('');
+      + x.expM.map(c => `<div class="list-item" style="padding:6px 0"><div class="grow" style="min-width:0"><div><span class="tag warn" style="margin-left:0">지출</span> <span>${esc(c.title)}</span></div><div class="sub">${claimDayText(c)} · ${esc(teacherName(c.claimer_id) || '(탈퇴한 선생님)')}${c.budget_item_id ? ' · ' + esc(itemName(c.budget_item_id)) : ''}</div></div><b style="flex:none;white-space:nowrap">-${won(c.amount)}</b></div>`).join('');
     return `<div style="border-bottom:1px solid var(--line)">
       <div role="button" tabindex="0" style="display:grid;grid-template-columns:2.2em 1fr 1fr 1fr 1em;gap:4px;align-items:center;padding:9px 2px;font-size:13px;cursor:pointer" onclick="CL.openMonth=${open ? 'null' : x.m};drawClaims()">
         <b style="font-size:14px">${x.m}월</b>${mcell(x.income)}${mcell(x.expense)}${mcell(x.balance, true)}<span class="sub" style="text-align:right">${open ? '▾' : '▸'}</span></div>
@@ -173,7 +197,7 @@ function sumHtml() {
   };
   const mhead = `<div style="display:grid;grid-template-columns:2.2em 1fr 1fr 1fr 1em;gap:4px;padding:0 2px 5px;border-bottom:1px solid var(--line)"><span class="sub" style="font-size:12px">월</span><span class="sub" style="font-size:12px;text-align:right">수입</span><span class="sub" style="font-size:12px;text-align:right">지출</span><span class="sub" style="font-size:12px;text-align:right">잔액</span><span></span></div>`;
   const booksCard = `<div class="card">
-      <div class="row between"><h3 style="margin:0">${yr}년 수입·지출</h3><span class="sub">지급 완료 기준</span></div>
+      <div class="row between"><h3 style="margin:0">${yr}년 수입·지출</h3><span class="sub">지급 완료 · 집행일 기준</span></div>
       <div class="row between" style="margin-top:4px"><span class="sub">총 수입</span><b>${won(bk.incTotal)}</b></div>
       <div class="row between"><span class="sub">지급 완료 지출</span><b>${won(bk.expTotal)}</b></div>
       <div class="row between"><span class="sub">현재 잔액</span><b style="color:${bal < 0 ? 'var(--warn)' : 'var(--accent)'}">${bal < 0 ? '부족 ' + won(-bal) : won(bal)}</b></div>
@@ -297,9 +321,9 @@ function csvSave(name, head, rows) {
 }
 function claimsCsv() {
   const yr = CL.year;
-  const rows = (CL.all || []).filter(c => claimYear(c) === yr).sort((a, b) => a.used_on.localeCompare(b.used_on));
+  const rows = (CL.all || []).filter(c => claimYear(c) === yr).sort((a, b) => claimDate(a).localeCompare(claimDate(b)) || a.used_on.localeCompare(b.used_on));
   const head = ['사용일', '청구한 선생님', '내용', '금액', '상태', '예산 항목', '처리일', '메모', '반려 이유'];
-  const lines = rows.map(c => [c.used_on, teacherName(c.claimer_id), c.title, c.amount, CLAIM_ST[c.status][0], itemName(c.budget_item_id), c.handled_at ? ymd(new Date(c.handled_at)) : '', c.memo || '', c.reject_reason || '']);
+  const lines = rows.map(c => [c.used_on, teacherName(c.claimer_id), c.title, c.amount, CLAIM_ST[c.status][0], itemName(c.budget_item_id), c.handled_at ? kstDay(c.handled_at) : '', c.memo || '', c.reject_reason || '']);
   csvSave(`지출청구_${yr}.csv`, head, lines);
 }
 function incomesCsv() {
@@ -401,10 +425,86 @@ async function saveClaim(old) {
 }
 
 // ---------- 청구 한 건 ----------
+// 처리하기 카드: 사용한 해·달이 오늘과 다르면 어느 해 예산·어느 달 지출로 넣을지 먼저 고르게 해요
+function claimHandleCard(c) {
+  const uYr = +c.used_on.slice(0, 4), uYm = c.used_on.slice(0, 7), nYm = kstDay(new Date()).slice(0, 7), nYr = +nYm.slice(0, 4);
+  const yOther = uYr !== nYr, mOther = uYm !== nYm;
+  const selYr = yOther ? CL.payYear : uYr;
+  const its = selYr ? (yOther ? itemsOfYear(selYr) : itemsFor(selYr)) : [];
+  const yrBtn = y => `<button type="button" class="btn ${selYr === y ? '' : 'ghost'}" data-pay-year="${y}" id="cl-yr-${y}" style="width:100%">${y}년 예산</button>`;
+  const moBtn = ym => `<button type="button" class="btn ${CL.payMonth === ym ? '' : 'ghost'}" data-pay-month="${ym}" id="cl-mo-${ym}" style="width:100%">${ymLabel(ym)} 지출</button>`;
+  const note = !selYr ? '<div class="sub">위에서 예산 연도를 먼저 골라 주세요</div>'
+    : !its.length ? `<div class="sub" style="color:var(--warn)">${selYr}년 예산 항목이 아직 없어요. ${yOther ? '다른 해를 고르거나 ' : ''}합계·예산 탭에서 ${selYr}년 예산 항목을 먼저 추가해 주세요.</div>`
+    : !yOther && !CL.items.some(i => i.year === uYr) ? `<div class="sub">${uYr}년 항목이 없어서 가장 최근 해의 항목을 보여줘요</div>` : '';
+  const mWarn = !CL.payMonth;
+  return `<div class="card stack"><h3>처리하기</h3>
+    ${yOther ? `<div class="sub" style="color:var(--warn);font-weight:700;line-height:1.5">사용한 날은 ${uYr}년인데 오늘은 ${nYr}년이에요.<br>어느 해 예산으로 집행할까요?</div>
+      <div class="grid2">${[uYr, nYr].map(yrBtn).join('')}</div>` : ''}
+    ${mOther ? `<div class="sub" style="color:${mWarn ? 'var(--warn)' : 'var(--sub)'};font-weight:${mWarn ? '700' : '400'};line-height:1.5">${yOther ? '어느 달 지출로 넣을까요?' : `사용한 날은 ${ymLabel(uYm)}(${+c.used_on.slice(8, 10)}일)이고, 오늘은 ${ymLabel(nYm)}이에요.<br>어느 달 지출로 넣을까요?`}</div>
+      <div class="grid2">${[uYm, nYm].map(moBtn).join('')}</div>` : ''}
+    ${selYr && its.length ? `<select id="cl-item"><option value="">예산 항목 고르기</option>${itemOpts(its, c.budget_item_id)}</select>` : ''}
+    ${note}
+    <div class="grid2"><button class="btn" id="cl-pay">지급 완료</button><button class="btn warn" id="cl-rej">반려</button></div></div>`;
+}
+// 어느 해 예산으로 집행할지 고르는 팝업 (취소하면 null)
+function askPayYear(c, yrs) {
+  window._askNo?.(); document.getElementById('askpay')?.remove();
+  return new Promise(resolve => {
+    const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'askpay'; bg.style.zIndex = 50;
+    const uYr = +c.used_on.slice(0, 4), nYr = yrs[yrs.length - 1];
+    bg.innerHTML = `<div class="confirm" style="max-width:360px">
+      <h3 style="color:var(--ink)">어느 해 예산으로 집행할까요?</h3>
+      <div class="sub" style="margin-bottom:12px;white-space:pre-wrap;line-height:1.55">사용한 날은 ${uYr}년(${fmtDate(c.used_on)})이고, 오늘은 ${nYr}년이에요.\n어느 해 예산으로 지급 완료할지 골라 주세요.</div>
+      <div class="stack">${yrs.map(y => { const n = itemsOfYear(y).length; return `<button class="btn ghost" style="width:100%" data-yr="${y}" id="ay-${y}">${y}년 예산 <span class="sub" style="font-weight:400">· ${n ? `항목 ${n}개` : '항목 없음'}</span></button>`; }).join('')}
+        <button class="cancel-link" id="ay-no" style="display:block;margin:2px auto 0">취소</button></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); window._askNo = null; resolve(v); };
+    window._askNo = () => done(null);
+    bg.querySelector('#ay-no').onclick = () => done(null);
+    yrs.forEach(y => bg.querySelector(`#ay-${y}`).onclick = () => done(y));
+    bg.onclick = e => { if (e.target === bg) done(null); };
+  });
+}
+// 어느 달 지출로 넣을지 고르는 팝업 (yms: [사용한 달, 오늘 달], 취소하면 null)
+function askPayMonth(c, yms) {
+  window._askNo?.(); document.getElementById('askpaym')?.remove();
+  return new Promise(resolve => {
+    const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'askpaym'; bg.style.zIndex = 50;
+    const uYm = yms[0], nYm = yms[1], sameY = uYm.slice(0, 4) === nYm.slice(0, 4);
+    const about = sameY ? `사용한 날은 ${ymLabel(uYm)}(${+c.used_on.slice(8, 10)}일)이고, 오늘은 ${ymLabel(nYm)}이에요.` : `사용한 날은 ${+c.used_on.slice(0, 4)}년 ${+c.used_on.slice(5, 7)}월 ${+c.used_on.slice(8, 10)}일이고, 오늘은 ${ymLabel(nYm)}이에요.`;
+    bg.innerHTML = `<div class="confirm" style="max-width:360px">
+      <h3 style="color:var(--ink)">어느 달 지출로 넣을까요?</h3>
+      <div class="sub" style="margin-bottom:12px;white-space:pre-wrap;line-height:1.55">${about}\n어느 달 지출로 집계할지 골라 주세요.</div>
+      <div class="stack">${yms.map((ym, k) => `<button class="btn ghost" style="width:100%" data-ym="${ym}" id="am-${ym}">${ymLabel(ym)} 지출 <span class="sub" style="font-weight:400">· ${k === 0 ? '사용한 달' : '오늘 달'}</span></button>`).join('')}
+        <button class="cancel-link" id="am-no" style="display:block;margin:2px auto 0">취소</button></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); window._askNo = null; resolve(v); };
+    window._askNo = () => done(null);
+    bg.querySelector('#am-no').onclick = () => done(null);
+    yms.forEach(ym => bg.querySelector(`#am-${ym}`).onclick = () => done(ym));
+    bg.onclick = e => { if (e.target === bg) done(null); };
+  });
+}
+// 사용한 해와 다른 해 예산으로 집행하려 하면 한 번 더 확인
+function askPayOtherYear(c, it, payMonth) {
+  const uYr = +c.used_on.slice(0, 4);
+  return new Promise(resolve => {
+    const bg = document.createElement('div'); bg.className = 'confirm-bg'; bg.id = 'askpay2'; bg.style.zIndex = 50;
+    bg.innerHTML = `<div class="confirm" style="max-width:360px">
+      <h3 style="color:var(--warn)">${uYr}년에 사용한 청구예요</h3>
+      <div class="sub" style="margin-bottom:14px;white-space:pre-wrap;line-height:1.55">${uYr}년이 아니라 <b>${it.year}년 예산</b> '${esc(it.name)}'(으)로${payMonth ? `, ${ymLabel(payMonth)} 지출로` : ''} 집행해요.\n이대로 지급 완료할까요?</div>
+      <div class="grid2"><button class="btn ghost" id="ay2-no">취소</button><button class="btn" id="ay2-yes">지급 완료</button></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); resolve(v); };
+    bg.querySelector('#ay2-no').onclick = () => done(false);
+    bg.querySelector('#ay2-yes').onclick = () => done(true);
+    bg.onclick = e => { if (e.target === bg) done(false); };
+  });
+}
 async function openClaim(id) {
   const c = [...(CL.all || []), ...CL.mine].find(x => x.id === id); if (!c) return;
+  if (CL.payFor !== id) { CL.payFor = id; CL.payYear = null; CL.payMonth = null; } // 다른 청구를 열면 고른 연도·달을 새로 받아요
   const mine = c.claimer_id === S.me.id, handler = canHandle();
-  const yr = +c.used_on.slice(0, 4), items = itemsFor(yr);
   modal(esc(c.title), `
     <div class="card"><div class="row between"><b style="font-size:20px">${won(c.amount)}</b>${claimTag(c.status)}</div>
       <div class="list-item"><span class="sub" style="flex:none;margin-right:14px">사용한 날</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${fmtDate(c.used_on)}</span></div>
@@ -412,12 +512,10 @@ async function openClaim(id) {
       ${c.memo ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">메모</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(c.memo)}</span></div>` : ''}
       ${c.budget_item_id ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">예산 항목</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(itemName(c.budget_item_id))}</span></div>` : ''}
       ${c.status === 'rejected' && c.reject_reason ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">반려 이유</span><span class="grow" style="text-align:right;overflow-wrap:anywhere;color:var(--warn)">${esc(c.reject_reason)}</span></div>` : ''}
-      ${c.handled_at ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">처리</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(teacherName(c.handled_by) || '')} · ${fmtTime(c.handled_at)}</span></div>` : ''}</div>
+      ${c.handled_at ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">${c.status === 'paid' ? '집행일' : '처리'}</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${esc(teacherName(c.handled_by) || '')}${teacherName(c.handled_by) ? ' · ' : ''}${fmtDate(kstDay(c.handled_at) || c.used_on)}</span></div>` : ''}
+      ${c.status === 'paid' && c.expense_month ? `<div class="list-item"><span class="sub" style="flex:none;margin-right:14px">지출 집계</span><span class="grow" style="text-align:right;overflow-wrap:anywhere">${ymLabel(c.expense_month)} 지출로 넣었어요</span></div>` : ''}</div>
     <div class="card"><h3>영수증 사진 <span class="sub">${c.receipts.length}장</span></h3><div id="cl-view" class="row" style="flex-wrap:wrap;gap:8px">${c.receipts.length ? '<div class="sub">불러오는 중…</div>' : '<div class="sub">올린 사진이 없어요</div>'}</div></div>
-    ${handler && c.status === 'submitted' ? `<div class="card stack"><h3>처리하기</h3>
-        <select id="cl-item"><option value="">예산 항목 고르기</option>${itemOpts(items, c.budget_item_id)}</select>
-        ${items.length && !CL.items.some(i => i.year === yr) ? `<div class="sub">${yr}년 항목이 없어서 가장 최근 해의 항목을 보여줘요</div>` : ''}
-        <div class="grid2"><button class="btn" id="cl-pay">지급 완료</button><button class="btn warn" id="cl-rej">반려</button></div></div>` : ''}
+    ${handler && c.status === 'submitted' ? claimHandleCard(c) : ''}
     ${handler && c.status !== 'submitted' ? `<button class="btn ghost" style="width:100%;margin-bottom:8px" id="cl-undo">접수 상태로 되돌리기</button>` : ''}
     ${mine && c.status === 'submitted' ? `<div class="grid2"><button class="btn ghost" id="cl-edit">수정</button><button class="btn warn" id="cl-del">삭제</button></div>` : ''}
     ${isAdmin() && !(mine && c.status === 'submitted') ? `<button class="btn warn" style="width:100%;margin-top:8px" id="cl-adel">청구 삭제 (관리자)</button>` : ''}`);
@@ -426,10 +524,33 @@ async function openClaim(id) {
   if ($('cl-edit')) $('cl-edit').onclick = () => newClaim(c.id);
   if ($('cl-del')) $('cl-del').onclick = () => delClaim(c);
   if ($('cl-adel')) $('cl-adel').onclick = () => delClaim(c);
+  document.querySelectorAll('[data-pay-year]').forEach(b => b.onclick = () => { CL.payYear = +b.dataset.payYear; openClaim(c.id); });
+  document.querySelectorAll('[data-pay-month]').forEach(b => b.onclick = () => { CL.payMonth = b.dataset.payMonth; openClaim(c.id); });
   if ($('cl-pay')) $('cl-pay').onclick = async () => {
-    const bid = $('cl-item').value; if (!bid) return toast('예산 항목을 먼저 골라 주세요');
-    if (!await askForm(`${won(c.amount)} 지급 완료로 할까요?`, [], '지급 완료')) return;
-    await handleClaim(c, { status: 'paid', budget_item_id: bid }, '지급 완료로 바꿨어요');
+    const uYr = +c.used_on.slice(0, 4), uYm = c.used_on.slice(0, 7), nYm = kstDay(new Date()).slice(0, 7), nYr = +nYm.slice(0, 4);
+    if (uYr !== nYr && !CL.payYear) { // 사용한 해와 오늘이 다르면 어느 해 예산으로 집행할지 먼저 물어봐요
+      const pick = await askPayYear(c, [uYr, nYr]);
+      if (!pick) return;
+      CL.payYear = pick; openClaim(c.id);
+      return toast(itemsOfYear(pick).length ? `${pick}년 예산 항목을 골라 주세요` : `${pick}년 예산 항목이 아직 없어요`, 3000);
+    }
+    if (uYm !== nYm && !CL.payMonth) { // 사용한 달과 오늘 달이 다르면 몇 월 지출로 넣을지 물어봐요
+      const pick = await askPayMonth(c, [uYm, nYm]);
+      if (!pick) return;
+      CL.payMonth = pick; openClaim(c.id);
+      return toast(`${ymLabel(pick)} 지출로 집계할게요`, 3000);
+    }
+    const yOther = uYr !== nYr;
+    const payYr = yOther ? CL.payYear : uYr, its = yOther ? itemsOfYear(payYr) : itemsFor(uYr);
+    if (!its.length) return toast(`${payYr}년 예산 항목이 아직 없어요. 다른 해를 고르거나 합계·예산 탭에서 추가해 주세요`, 3500);
+    const bid = $('cl-item')?.value; if (!bid) return toast('예산 항목을 먼저 골라 주세요');
+    const it = CL.items.find(i => i.id === bid), mTxt = CL.payMonth ? ` · ${ymLabel(CL.payMonth)} 지출` : '';
+    if (it && it.year !== uYr) { // 사용한 해와 다른 해 예산으로 집행하면 한 번 더 확인
+      if (!await askPayOtherYear(c, it, CL.payMonth)) return;
+    } else if (!await askForm(it ? `${won(c.amount)} · ${it.year}년 예산${mTxt}${CL.payMonth ? '로' : '으로'} 지급 완료할까요?` : `${won(c.amount)} 지급 완료할까요?`, [], '지급 완료')) return;
+    const patch = { status: 'paid', budget_item_id: bid };
+    if (CL.payMonth) patch.expense_month = CL.payMonth; // 고른 지출 집계 월을 저장 (사용한 날·집행일 원본은 그대로)
+    await handleClaim(c, patch, '지급 완료로 바꿨어요');
   };
   if ($('cl-rej')) $('cl-rej').onclick = async () => {
     let v;
@@ -438,12 +559,18 @@ async function openClaim(id) {
   };
   if ($('cl-undo')) $('cl-undo').onclick = async () => {
     if (!await askForm('접수 상태로 되돌릴까요?', [], '되돌리기')) return;
-    await handleClaim(c, { status: 'submitted' }, '되돌렸어요');
+    await handleClaim(c, { status: 'submitted', expense_month: null }, '되돌렸어요');
   };
 }
 // 처리는 '내가 본 그 상태·금액' 그대로일 때만 반영한다. 그 사이 다른 사람이 바꿨거나 청구한 선생님이 고쳤으면 알려 주고 목록을 새로 불러온다.
 async function handleClaim(c, patch, okMsg) {
-  const rows = await q(sb.from('expense_claims').update(patch).eq('id', c.id).eq('status', c.status).eq('amount', c.amount).select('id'));
+  const send = p => sb.from('expense_claims').update(p).eq('id', c.id).eq('status', c.status).eq('amount', c.amount).select('id');
+  let { data: rows, error } = await send(patch);
+  // expense_month 컬럼을 아직 만들지 않은 DB에서도 지급 처리가 막히지 않게: 컬럼 없음 오류면 그 값만 빼고 다시 저장
+  if (error && 'expense_month' in patch && /expense_month/.test(error.message || '')) {
+    const { expense_month, ...rest } = patch; ({ data: rows, error } = await send(rest));
+  }
+  if (error) { console.error(error); toast('저장하지 못했어요: ' + errKo(error), 4000); return; }
   if (!rows || !rows.length) toast('그 사이 청구가 바뀌었어요. 목록을 새로 불러왔어요. 다시 확인해 주세요', 5000); else toast(okMsg);
   afterHandle();
 }
