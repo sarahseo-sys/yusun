@@ -12,7 +12,15 @@ async function fetchAbsentSet() {
   return new Set(absentKids(data || []).kids.map(c => c.id));
 }
 // ---------- 다가오는 일정 (한 달) ----------
+// 홈 기준 달: 그 달의 마지막 주일(챈트발표)이 지나면 다음 달로 넘어가요.
+// 마지막 주일 당일은 그 달 그대로, 다음 날(월요일)부터 다음 달이에요.
+function homeBaseMonth(today = ymd(new Date())) {
+  const y = +today.slice(0, 4), m = +today.slice(5, 7);
+  if (today > lastSundayOf(y, m)) return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+  return { y, m };
+}
 // 홈 '다가오는 일정 (한 달)'에 보여 줄 기본 일정이에요. 오늘부터 30일 안에 드는 것만 날짜순으로 보여요.
+// 다만 오늘부터 30일이 홈 기준 달의 마지막 날보다 앞이면(예: 12/30의 1월 → 1/31) 그 달 마지막 날까지는 보여 줘요.
 // 날짜·시간·장소를 고치거나 새 일정을 더하려면 이 배열만 고치면 돼요.
 // (일정 탭에서 서버에 추가한 일정도 함께 보이고, 같은 날 같은 일정은 한 번만 나와요)
 const UPCOMING_DAYS = 30;
@@ -38,8 +46,13 @@ function sameEvent(a, b) {
 // 일정 탭의 서버 일정 + 기본 일정을 합쳐 오늘부터 30일 안의 것만 날짜순으로 (같은 날 같은 일정은 서버 쪽 하나만)
 // 매월 마지막 주일 '챈트발표'와 매월 첫 주일 '생일파티'는 그 달에 서버 일정이 없어도 자동으로 넣어요.
 // bday를 안 넘기면 앱 데이터(S)의 선생님·아이 명단을 쓰고, 단위 테스트에서는 { teachers, children }을 넘겨요.
+// '다가오는 일정 (한 달)'의 끝 날짜: 오늘부터 30일, 또는 홈 기준 달의 마지막 날(그중 늦은 날)
+function upcomingEnd(today = ymd(new Date())) {
+  const b = homeBaseMonth(today), d30 = addDays(today, UPCOMING_DAYS), baseEnd = ymd(new Date(b.y, b.m, 0));
+  return baseEnd > d30 ? baseEnd : d30;
+}
 function upcomingList(evRows, today = ymd(new Date()), bday = null) {
-  const last = addDays(today, UPCOMING_DAYS);
+  const last = upcomingEnd(today);
   const inRange = e => e && e.day && e.title && (e.end_day || e.day) >= today && e.day <= last;
   const out = (evRows || []).filter(inRange).map(e => ({ day: e.day, end_day: e.end_day && e.end_day !== e.day ? e.end_day : null, title: e.title, memo: e.memo || '' }));
   UPCOMING_EVENTS.forEach(e => {
@@ -89,14 +102,17 @@ async function viewHome() {
   const sun = nextSunday();
   view().innerHTML = topbar('이번 주일') + '<div class="empty">불러오는 중…</div>';
   const next = sun;                                // 월~일: 그 주의 주일(월~토는 다가오는 주일, 일요일은 오늘)이 '이번 주일'
-  const nowD = new Date(), today = ymd(nowD), cmStart = ymd(new Date(nowD.getFullYear(), nowD.getMonth(), 1)), cmEnd = ymd(new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0));
+  const nowD = new Date(), today = ymd(nowD);
+  // 홈에 보이는 생일파티·챈트발표·일정은 '홈 기준 달'을 따라요 (그 달의 마지막 주일이 지나면 다음 달로)
+  const base = homeBaseMonth(today), thisYear = base.y, month = base.m, nextMonth = month % 12 + 1;
+  const cmStart = ymd(new Date(thisYear, month - 1, 1)), cmEnd = ymd(new Date(thisYear, month, 0));
   const [sermon, tasks, recentAtt, pgAll, chantEv, evUp] = await Promise.all([
     sb.from('sundays').select('*').in('sunday', [...new Set([sun, next, pagerStart(next)])]),
     sb.from('tasks').select('*').order('due', { nullsFirst: false }).limit(80),
     sb.from('attendance').select('child_id,sunday,status').gte('sunday', addDays(lastSunday(), -21)).lte('sunday', lastSunday()),
     sb.from('sundays').select('*').gte('sunday', next).lte('sunday', PAGER_LAST), // 넘겨 볼 주일을 한 번에 받아 두면 넘길 때 기다림이 없고, 카드 높이도 미리 맞출 수 있어요
     sb.from('events').select('day,title').ilike('title', '%챈트%').gte('day', cmStart).lte('day', cmEnd), // 챈트발표 날짜를 관리자가 직접 넣은 경우
-    sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).lte('day', addDays(today, UPCOMING_DAYS)).order('day'), // 홈 '다가오는 일정 (한 달)'
+    sb.from('events').select('*').or(`day.gte.${today},end_day.gte.${today}`).lte('day', upcomingEnd(today)).order('day'), // 홈 '다가오는 일정 (한 달)'
   ]);
   const plan = d => (sermon.data || []).find(x => x.sunday === d);
   S.sunday = plan(sun);
@@ -114,7 +130,6 @@ async function viewHome() {
   let contacts = [];
   if (absent.length) contacts = (await sb.from('absence_contacts').select('*').in('child_id', absent.map(c => c.id)).gte('created_at', days[0] + 'T00:00:00+09:00').order('created_at', { ascending: false })).data || [];
   const contactOf = id => contacts.find(x => x.child_id === id);
-  const month = new Date().getMonth() + 1, nextMonth = month % 12 + 1, thisYear = new Date().getFullYear();
   const bdayGroup = m => {
     const yr = m >= month ? thisYear : thisYear + 1;
     const solOf = p => LunarK.birthSolar(p, yr);
