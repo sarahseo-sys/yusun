@@ -30,7 +30,6 @@ async function viewTogether() {
   view().innerHTML = topbar('교사 공간') + `
     <div class="shortcuts">
       <button class="btn ghost" onclick="openAttStats()"><span>📅 출석 현황</span><span class="sub">반별·아이별 출석률</span></button>
-      <button class="btn ghost" onclick="openPrayers()"><span>🙏 반별 기도제목</span><span class="sub">모아보기·카톡 복사</span></button>
       <button class="btn ghost" onclick="openNotice()"><span>📢 공지 쓰기</span><span class="sub">팝업 공지·나눔 올리기</span></button>
       ${claimsShortcut()}
     </div>
@@ -42,6 +41,7 @@ async function viewTogether() {
       ${open.length ? open.map(prayRow).join('') : '<div class="empty">아직 올라온 기도제목이 없어요</div>'}
       ${done.length ? `<button class="link-btn" onclick="tpShowAll=!tpShowAll;viewTogether()">${tpShowAll ? '응답된 기도제목 접기' : `응답된 기도제목 ${done.length}개 보기`}</button>${tpShowAll ? done.map(prayRow).join('') : ''}` : ''}
       <div class="row" style="margin-top:8px"><input id="tp-new" class="grow" placeholder="내 기도제목 나누기" maxlength="300"><button class="btn sm" onclick="tpAdd()">올리기</button></div></details>
+    <button class="card pray-link" onclick="openPrayers()"><span class="grow"><span class="name">🙏 반별 기도제목</span><span class="sub" style="display:block;margin-top:2px">모아보기·카톡 복사</span></span><span class="pray-chev" aria-hidden="true">›</span></button>
     <details class="card acc" data-sec="tl" ${S.openSec.has('tl') ? 'open' : ''} ontoggle="this.open ? S.openSec.add('tl') : S.openSec.delete('tl')"><summary>👩‍🏫 선생님 <span class="sub">${approved.length}명</span></summary>${list.map(x => {
       const cls = S.tclasses.filter(y => y.teacher_id === x.id).map(y => `${className(y.class_id)} ${y.position}`).join(', ');
       return `<div class="list-item"><div class="me-btn" style="display:flex;align-items:center;justify-content:center;flex:none">${esc(avatarText(x.name))}</div><div class="grow"><span class="name">${esc(x.name)}</span>${titleTag(x)}${x.role !== 'teacher' ? `<span class="tag">${ROLE_LABEL[x.role]}</span>` : ''}
